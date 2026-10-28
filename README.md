@@ -14,7 +14,7 @@
 
 | # | Full name | Student ID | Class | GitHub | Role |
 |:-:|-----------|:----------:|:-----:|--------|------|
-| 1 | | | | @ | |
+| 1 | Nguyễn Hữu Khánh Duy| B23DCCN243 | | @youngboiseetinh-2602 | |
 | 2 | | | | @ | |
 | 3 | | | | @ | |
 
