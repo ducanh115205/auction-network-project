@@ -14,7 +14,7 @@
 | # | Date | Member | Tool / model | Task — what you asked | What AI produced | What you kept, changed or rejected — and how you verified it | Files |
 |:-:|------|--------|--------------|-----------------------|------------------|---------------------------------------------------------------|-------|
 | 0 | *(example — delete)* | *Nguyen Van A* | *Claude* | *Compare thread-per-client vs. NIO selector for our chat server* | *Comparison table + sample selector loop* | *Chose a fixed thread pool instead (easier to reason about locking); rewrote the accept loop; tested with 50 concurrent clients* | *`docs/architecture.md`, `server/src/Server.java`* |
-| 1 | | | | | | | |
+| 1 | 2026-10-29 | Nguyễn Hữu Khánh Duy | Codex | Xây dựng khung project | Xây dựng khung project, cấu hình các thành phần | *(Sinh viên tự ghi phần đã giữ/chỉnh sửa và cách tự kiểm chứng)* | `server/`, `docker-compose.yml`, `.env.example`, `docs/protocol-design.md`, `docs/ai-log.md` |
 
 ---
 

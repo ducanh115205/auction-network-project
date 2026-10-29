@@ -1,5 +1,29 @@
 # Application Protocol Specification
 
+## Walking skeleton hiện tại
+
+> Phần này mô tả chính xác mã skeleton hiện tại. Nhóm cần mở rộng các phần mẫu phía dưới khi chốt đề tài.
+
+| Thuộc tính | Lựa chọn hiện tại | Lý do |
+|---|---|---|
+| Transport | TCP | Bảo đảm thứ tự và không mất byte |
+| Cổng | `SERVER_PORT`, mặc định `5000` | Không hard-code khi triển khai |
+| Framing | Một dòng kết thúc bằng `CRLF` (`\r\n`) | Đơn giản để kiểm tra bằng telnet/netcat |
+| Encoding | UTF-8 | Hỗ trợ tiếng Việt |
+| Giới hạn | 4096 ký tự mỗi frame | Tránh giữ chuỗi đầu vào không giới hạn trong bộ nhớ |
+
+Sau khi kết nối, server gửi `200 CONNECTED`. Các lệnh hiện có:
+
+| Lệnh client | Phản hồi | Ý nghĩa |
+|---|---|---|
+| `PING` | `200 PONG` | Kiểm tra kết nối |
+| `QUIT` | `200 BYE`, sau đó đóng socket | Ngắt kết nối đúng quy trình |
+| Dòng rỗng | `400 EMPTY_COMMAND` | Frame không chứa lệnh |
+| Lệnh khác | `400 UNKNOWN_COMMAND` | Lệnh chưa hỗ trợ |
+| Frame quá 4096 ký tự | `413 TOO_LARGE` | Bỏ frame đó nhưng giữ kết nối |
+
+EOF, connection reset hoặc lỗi đọc chỉ kết thúc session của client tương ứng; listener và các client khác tiếp tục chạy.
+
 > Complete this document **before** implementing a command (Milestone M2), and keep it in sync with the code.
 > It is graded under **A2 — Protocol Design**: completeness *and* the reasoning behind your choices.
 > The examples below are illustrations — replace them with your own protocol.
