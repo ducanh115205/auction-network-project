@@ -21,6 +21,8 @@ node_modules/
 *.jar
 *.war
 *.ear
+target/
+.m2/
 
 # Python
 __pycache__/
