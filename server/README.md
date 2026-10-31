@@ -34,8 +34,8 @@ docker compose up --build
 ## MySQL
 
 Mặc định ứng dụng kết nối schema `ltm` tại `localhost:3306` khi chạy native. Cấu hình
-qua `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` và `DB_DDL_AUTO`.
-Trong Docker, host mặc định là `host.docker.internal` để kết nối MySQL trên máy host.
+qua `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` và `DB_DDL_AUTO`. Docker Compose ánh xạ
+`DOCKER_DB_URL` thành `DB_URL`; host mặc định là `host.docker.internal` để kết nối MySQL trên máy host.
 
 Sao chép `.env.example` thành `.env`, rồi sửa giá trị trong `.env`. Spring có thể đọc
 `.env` khi chạy native; Docker Compose cũng tự đọc file này. `.env.example` chỉ là mẫu

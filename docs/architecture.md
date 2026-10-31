@@ -106,8 +106,26 @@ How does the server detect each way a connection can end (clean `QUIT`, EOF, res
 
 ---
 
-## 6. Design Decisions
+## 6. Authentication and HTTP API Security
+
+The Spring HTTP API uses stateless JWT authentication based on Spring Security's OAuth2 Resource Server support.
+Registration hashes passwords with BCrypt before persistence. Login delegates credential checking to
+`AuthenticationManager`; `JwtProvider` then returns an HS256-signed JWT containing `sub` (username), `userId`,
+`roles`, `iss`, `iat`, and `exp`. The resource server validates the signature, issuer, and expiration for protected
+HTTP requests, while `JwtAuthenticationConverter` maps the `roles` claim to Spring Security authorities.
+
+- `/public/**` and `/error` do not require a token; other HTTP paths require `Authorization: Bearer <token>`.
+- `/admin/**` requires `ROLE_ADMIN`; `/user/**` accepts `ROLE_USER` or `ROLE_ADMIN`; any remaining HTTP path
+  requires a valid token and can be restricted further with method-level annotations.
+- The signing secret comes only from `JWT_SIGNER_KEY` and must contain at least 32 UTF-8 bytes.
+- JWTs are signed, not encrypted; HTTPS is still required when the HTTP API is deployed outside a trusted network.
+- This filter chain protects Spring HTTP endpoints. The manual TCP server must validate authentication separately
+  when auction commands are added to the custom application protocol.
+
+## 7. Design Decisions
 
 | Decision | Alternatives considered | Why we chose this |
 |----------|------------------------|-------------------|
-| | | |
+| Stateless JWT for the Spring HTTP API | Server-side HTTP sessions | Works with multiple server instances without shared session storage; token expiry limits lifetime |
+| BCrypt password hashing | Plain text, reversible encryption | Passwords cannot be recovered from the database; BCrypt includes salt and configurable work factor |
+| HS256 signing key from environment | Hard-coded key, asymmetric signing | Simple for one server while keeping credentials outside Git; asymmetric keys can be adopted if multiple independent issuers/verifiers are needed |
