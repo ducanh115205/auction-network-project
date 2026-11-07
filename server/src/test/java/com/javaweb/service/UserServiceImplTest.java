@@ -31,7 +31,11 @@ class UserServiceImplTest {
     private final JwtProvider jwtProvider = mock(JwtProvider.class);
     private final ModelMapper modelMapper = new ModelMapperConfig().modelMapper();
     private final UserServiceImpl userService = new UserServiceImpl(
-            userRepository, passwordEncoder, authenticationManager, jwtProvider, modelMapper);
+            userRepository,
+            passwordEncoder,
+            authenticationManager,
+            jwtProvider,
+            modelMapper);
 
     @Test
     void registerEncodesPasswordAndCreatesActiveUser() {
@@ -76,4 +80,5 @@ class UserServiceImplTest {
         verify(authenticationManager).authenticate(any());
         verify(jwtProvider).generateToken(user);
     }
+
 }

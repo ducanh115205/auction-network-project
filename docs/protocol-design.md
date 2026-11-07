@@ -24,6 +24,144 @@ Sau khi kết nối, server gửi `200 CONNECTED`. Các lệnh hiện có:
 
 EOF, connection reset hoặc lỗi đọc chỉ kết thúc session của client tương ứng; listener và các client khác tiếp tục chạy.
 
+### HTTP API tạo thông báo
+
+`GET /me/notifications` yêu cầu JWT có `ROLE_USER` hoặc `ROLE_ADMIN` và trả về danh sách thông báo
+gửi riêng cho người dùng hiện tại cùng các thông báo chung, sắp xếp mới nhất trước.
+
+`POST /notifications?receiverId=12` yêu cầu JWT có `ROLE_ADMIN` qua `@PreAuthorize`. Server luôn lấy người gửi từ
+JWT hiện tại; client không được truyền `senderId`. Query parameter `receiverId` là tùy chọn: có giá trị thì
+gửi riêng cho người dùng đó, còn không truyền thì tạo thông báo chung cho mọi người dùng.
+
+```json
+{
+  "title": "Auction ended",
+  "content": "You won the auction"
+}
+```
+
+| Kết quả | HTTP status | Nội dung |
+|---|:---:|---|
+| Tạo thành công | `201 Created` | Chuỗi `Tạo thông báo thành công` |
+| Request sai/rỗng/quá giới hạn | `400 Bad Request` | Lỗi validation theo từng trường |
+| Thiếu hoặc sai JWT | `401 Unauthorized` | Lỗi xác thực |
+| JWT không có vai trò admin | `403 Forbidden` | Lỗi phân quyền |
+| Không tìm thấy `receiverId` | `404 Not Found` | `Không tìm thấy người nhận` |
+
+### HTTP API tạo item
+
+`POST /admin/items` yêu cầu JWT có `ROLE_ADMIN`. Server lấy chủ sở hữu ban đầu từ claim `userId`
+của JWT; request không nhận `ownerId` để client không thể tạo item thay người khác. Danh sách `images` là
+tùy chọn và có tối đa 20 phần tử.
+
+```json
+{
+  "name": "Mechanical keyboard",
+  "quantity": 3,
+  "description": "New, sealed",
+  "images": ["https://example.test/keyboard.jpg"]
+}
+```
+
+| Kết quả | HTTP status | Nội dung |
+|---|:---:|---|
+| Tạo thành công | `201 Created` | Chuỗi `Tạo item thành công` |
+| Tên rỗng, quantity không dương hoặc quá 20 ảnh | `400 Bad Request` | Lỗi validation theo từng trường |
+| Thiếu hoặc sai JWT | `401 Unauthorized` | Lỗi xác thực |
+| JWT không có vai trò admin | `403 Forbidden` | Lỗi phân quyền |
+| Không tìm thấy user trong claim `userId` | `404 Not Found` | `Không tìm thấy người tạo item` |
+
+### HTTP API lấy danh sách phiên đấu giá
+
+`GET /api/auctions` yêu cầu JWT hợp lệ và trả về snapshot của các phiên đấu giá, sắp xếp theo
+`startTime` mới nhất trước. Mỗi phần tử gồm thông tin phiên (`id`, `currentPrice`, `step`,
+`winningUserId`, `winningUsername`, `startTime`, `endTime`, `status`) và thông tin item kèm danh
+sách ảnh. `winningUserId` và `winningUsername` bằng `null` khi chưa có lượt đặt giá thành công. Endpoint
+không nhúng lịch sử bid để giữ payload danh sách nhỏ; lịch sử bid được cung cấp bởi endpoint riêng.
+
+| Kết quả | HTTP status | Nội dung |
+|---|:---:|---|
+| Lấy danh sách thành công | `200 OK` | Mảng snapshot; trả về `[]` nếu chưa có phiên nào |
+| Thiếu hoặc sai JWT | `401 Unauthorized` | Lỗi xác thực |
+
+### HTTP API lấy chi tiết phiên đấu giá
+
+`GET /api/auctions/{id}` yêu cầu JWT hợp lệ và trả về snapshot hiện tại của một phiên đấu giá.
+Response dùng cùng cấu trúc `AuctionResponse` với API danh sách, bao gồm thông tin item, giá hiện tại,
+bước giá, người đang dẫn đầu, thời gian và trạng thái. Lịch sử bid không được nhúng trong response.
+
+| Kết quả | HTTP status | Nội dung |
+|---|:---:|---|
+| Lấy snapshot thành công | `200 OK` | Snapshot của phiên đấu giá |
+| Không tồn tại phiên | `404 Not Found` | `Không tìm thấy phiên đấu giá` |
+| Thiếu hoặc sai JWT | `401 Unauthorized` | Lỗi xác thực |
+
+### HTTP API tạo và lên lịch phiên đấu giá
+
+`POST /api/admin/auctions` yêu cầu JWT có `ROLE_ADMIN`. Mỗi item chỉ được gắn với một phiên đấu
+giá. Phiên mới có trạng thái `SCHEDULED`, `currentPrice` bằng `startingPrice` và chưa có người dẫn đầu.
+
+```json
+{
+  "itemId": 10,
+  "startingPrice": 1000000,
+  "step": 100000,
+  "startTime": "2026-11-05T09:00:00",
+  "endTime": "2026-11-05T11:00:00"
+}
+```
+
+| Kết quả | HTTP status | Nội dung |
+|---|:---:|---|
+| Tạo thành công | `201 Created` | Chuỗi thông báo `Tạo phiên đấu giá thành công` |
+| Request thiếu, giá không dương hoặc thời gian không hợp lệ | `400 Bad Request` | Lỗi validation |
+| Thiếu hoặc sai JWT | `401 Unauthorized` | Lỗi xác thực |
+| JWT không có vai trò admin | `403 Forbidden` | Lỗi phân quyền |
+| Không tìm thấy item | `404 Not Found` | `Không tìm thấy item` |
+| Item đã có phiên đấu giá | `409 Conflict` | `Item đã có phiên đấu giá` |
+
+### HTTP API can thiệp khẩn cấp phiên đấu giá
+
+`PATCH /api/admin/auctions/{id}/command` yêu cầu JWT có `ROLE_ADMIN`. Request chỉ chứa một lệnh
+để không tạo ra các tổ hợp boolean mâu thuẫn.
+
+```json
+{
+  "command": "CANCEL",
+  "reason": "Thông tin item không chính xác"
+}
+```
+
+- `PAUSE` chỉ áp dụng cho phiên `ACTIVE`, chuyển sang `PAUSED` và ghi `pausedAt`.
+- `RESUME` chỉ áp dụng cho phiên `PAUSED`, chuyển về `ACTIVE` và cộng thời gian đã pause vào `endTime`.
+- `CANCEL` áp dụng cho phiên chưa kết thúc/chưa hủy, yêu cầu `reason`, chuyển sang `CANCELLED` và xóa người dẫn đầu.
+- Việc phát sự kiện tương ứng tới các client đang tham gia sẽ do giao thức TCP đảm nhiệm.
+
+| Kết quả | HTTP status | Nội dung |
+|---|:---:|---|
+| Thực hiện thành công | `200 OK` | Chuỗi thông báo `Thực hiện lệnh đấu giá thành công` |
+| Thiếu command hoặc thiếu lý do hủy | `400 Bad Request` | Lỗi validation/nghiệp vụ |
+| Thiếu hoặc sai JWT | `401 Unauthorized` | Lỗi xác thực |
+| JWT không có vai trò admin | `403 Forbidden` | Lỗi phân quyền |
+| Không tìm thấy phiên | `404 Not Found` | `Không tìm thấy phiên đấu giá` |
+| Chuyển trạng thái không hợp lệ | `409 Conflict` | Trạng thái hiện tại không cho phép command |
+
+### HTTP API lấy lịch sử đặt giá của người dùng
+
+`GET /api/me/bids?page=0&size=20` yêu cầu JWT có `ROLE_USER` hoặc `ROLE_ADMIN`. Server luôn lấy
+`userId` từ JWT, không nhận user ID từ query parameter. Kết quả được phân trang, sắp xếp theo
+`createdAt` giảm dần; `size` mặc định là 20 và tối đa là 100.
+
+Mỗi `BidResponse` gồm `id`, `auctionId`, `itemName`, `amount`, `status`, `createdAt` và `requestId`.
+Database có index `(user_id, created_at)` để tránh quét toàn bộ bảng khi lịch sử lớn.
+
+| Kết quả | HTTP status | Nội dung |
+|---|:---:|---|
+| Lấy lịch sử thành công | `200 OK` | Một trang `BidResponse`; `content` rỗng nếu chưa đặt giá |
+| `page < 0`, `size < 1` hoặc `size > 100` | `400 Bad Request` | Lỗi phân trang |
+| Thiếu hoặc sai JWT | `401 Unauthorized` | Lỗi xác thực |
+| JWT không có role phù hợp | `403 Forbidden` | Lỗi phân quyền |
+
 > Complete this document **before** implementing a command (Milestone M2), and keep it in sync with the code.
 > It is graded under **A2 — Protocol Design**: completeness *and* the reasoning behind your choices.
 > The examples below are illustrations — replace them with your own protocol.
@@ -180,6 +318,10 @@ sequenceDiagram
 | Authentication of sensitive commands | | |
 
 ---
+
+## HTTP register endpoint
+
+`POST /auth/register` and `POST /public/register` share the same registration request and do not require a JWT. The `/public/register` route is retained for compatibility with existing Postman requests.
 
 ## 8. Design Rationale
 

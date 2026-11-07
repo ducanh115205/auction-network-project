@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class publicController {
     private final UserService userService;
 
-    @PostMapping("/public/login")
+    @PostMapping("/login")
     public ResponseEntity<String> login(@RequestBody @Valid UserLoginRequest request) {
         return ResponseEntity.ok(userService.login(request));
     }
