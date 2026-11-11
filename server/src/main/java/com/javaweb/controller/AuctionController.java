@@ -66,6 +66,12 @@ public class AuctionController {
     }
 
     @PreAuthorize("hasRole('ADMIN')")
+    @PatchMapping("/admin/auctions/{id}/start")
+    public ResponseEntity<String> startAution(@PathVariable Long id) {
+        return ResponseEntity.ok(auctionService.startAution(id));
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
     @PatchMapping("/admin/auctions/{id}/command")
     public ResponseEntity<String> executeCommand(
             @PathVariable Long id,
