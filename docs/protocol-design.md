@@ -120,7 +120,19 @@ giá. Phiên mới có trạng thái `SCHEDULED`, `currentPrice` bằng `startin
 | Không tìm thấy item | `404 Not Found` | `Không tìm thấy item` |
 | Item đã có phiên đấu giá | `409 Conflict` | `Item đã có phiên đấu giá` |
 
-### HTTP API can thiệp khẩn cấp phiên đấu giá
+### HTTP API bắt đầu phiên đấu giá
+
+`PATCH /admin/auctions/{id}/start` yêu cầu JWT có `ROLE_ADMIN`, không cần request body.
+Server tìm phiên theo `id`, đặt trạng thái `ACTIVE` và lưu vào database bằng `startAution(Long id)`.
+Hiện thao tác này đặt `ACTIVE` bất kể trạng thái trước đó.
+Thành công trả `200 OK` với chuỗi `Bắt đầu phiên đấu giá thành công`; không tìm thấy phiên trả `404 Not Found`.
+Thiếu/sai JWT trả `401 Unauthorized`; tài khoản không có vai trò admin trả `403 Forbidden`.
+
+Các URL tạo và quản lí hiện tại trong controller (không có prefix `/api`) đều chỉ dành cho admin:
+`POST /admin/items`, `POST /admin/auctions`, `PATCH /admin/auctions/{id}/start`,
+`PATCH /admin/auctions/{id}/command`. Chúng được bảo vệ bởi matcher `/admin/**` và `@PreAuthorize("hasRole('ADMIN')")`.
+
+### HTTP API lệnh quản lí phiên đấu giá
 
 `PATCH /api/admin/auctions/{id}/command` yêu cầu JWT có `ROLE_ADMIN`. Request chỉ chứa một lệnh
 để không tạo ra các tổ hợp boolean mâu thuẫn.

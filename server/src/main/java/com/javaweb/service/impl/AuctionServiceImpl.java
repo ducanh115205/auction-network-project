@@ -91,6 +91,16 @@ public class AuctionServiceImpl implements AuctionService {
 
     @Override
     @Transactional
+    public String startAution(Long id) {
+        Auction auction = auctionRepository.findById(id)
+                .orElseThrow(() -> new DataNotFoundException("Không tìm thấy phiên đấu giá"));
+        auction.setStatus(AuctionStatus.ACTIVE);
+        auctionRepository.saveAndFlush(auction);
+        return "Bắt đầu phiên đấu giá thành công";
+    }
+
+    @Override
+    @Transactional
     public String executeCommand(Long id, AuctionCmdRequest request) {
         if (request.getCommand() == null) {
             throw new IllegalArgumentException("Lệnh điều khiển không được để trống");

@@ -18,6 +18,8 @@ public interface AuctionService {
 
     String createAuction(AuctionRequest request);
 
+    String startAution(Long id);
+
     String executeCommand(Long id, AuctionCmdRequest request);
 
     Page<BidResponse> getMyBids(int page, int size);
