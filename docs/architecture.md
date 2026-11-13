@@ -124,6 +124,52 @@ HTTP requests, while `JwtAuthenticationConverter` maps the `roles` claim to Spri
 
 ## 7. Design Decisions
 
+### TCP ClientSession and AUTH integration
+
+`tcpserver/session/ClientSession` holds the state of one TCP connection: a server-generated UUID,
+the socket, and the identity extracted from a verified JWT (`userId`, immutable `roles`, `expiresAt`).
+Roles use the existing JWT claim names such as `ROLE_USER` and `ROLE_ADMIN`.
+Create one instance per connection; this class is not a singleton Spring component.
+
+A new session has no authenticated identity. `AuthCommandHandler` verifies the JWT signature,
+issuer and validity before calling `authenticate(...)`; this method only stores trusted claim values
+and validates their basic shape and expiration. Never pass a user ID or roles taken from unverified request fields.
+`isAuthenticated()` and `hasRole(...)` reject expired identities and locally closed sockets.
+Identity getters expose stored claims and do not replace these authorization checks.
+The socket's `isClosed()` flag alone does not detect a remote network outage; heartbeat remains future work.
+
+An immutable authentication record is published through one `volatile` reference so identity, roles,
+and expiry become visible together to reader and future heartbeat/broadcast threads.
+`close()` clears identity and closes the socket; removing the connection from registries and rooms
+will remain the handler/session manager's responsibility. `ClientHandler` now creates one session per
+connection and closes it in `finally`, while also removing its socket from the shared clients set.
+
+Spring injects `MessageDecoder`, `MessageEncoder` and `CommandDispatcher` into `TcpAuctionServer`.
+The server passes these shared, stateless components through `ConnectionAcceptor` to each handler.
+Each handler has its own input/output streams and session; no user identity is stored in singleton beans.
+For every decoded request it calls `dispatch(session, request)` and encodes the response to the same connection.
+`PING` and `AUTH` are public; other recognized commands require an unexpired authenticated session
+with a supported role before reaching future room/business handlers.
+An AUTH attempt clears the old identity before verifying the new token; failure leaves the session unauthenticated.
+JWT account status changes/revocation are not checked against the database in this AUTH layer.
+Room, bid handlers and scheduled heartbeat are not implemented yet.
+
+### TCP ClientSessionManager
+
+`tcpserver/session/ClientSessionManager` is one shared Spring component with a
+`ConcurrentHashMap<UUID, ClientSession>`. Keys are connection session IDs rather than user IDs,
+so two connections from the same user remain independent. The registry includes unauthenticated
+connections; being present in this map does not grant access to protected commands.
+
+Spring injects the manager into `TcpAuctionServer`, which passes it through `ConnectionAcceptor`
+to every `ClientHandler`. Each handler registers its session inside the try block before reading
+the first frame, and removes it in finally before closing the session and removing the socket.
+`register` rejects duplicate IDs, `findById` returns Optional, `remove` only unregisters,
+`size` counts registered connections, and `getAllSessions` returns an unmodifiable snapshot of
+session references for later heartbeat/broadcast use. Session objects themselves can still change.
+There is no global lock around socket I/O. The existing socket set remains responsible for
+server shutdown, including sockets accepted before their handler has registered a session.
+
 | Decision | Alternatives considered | Why we chose this |
 |----------|------------------------|-------------------|
 | Stateless JWT for the Spring HTTP API | Server-side HTTP sessions | Works with multiple server instances without shared session storage; token expiry limits lifetime |

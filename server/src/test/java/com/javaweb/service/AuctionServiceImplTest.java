@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 class AuctionServiceImplTest {
     private final AuctionRepository auctionRepository = mock(AuctionRepository.class);
@@ -46,7 +47,7 @@ class AuctionServiceImplTest {
             notificationRepository,
             userRepository,
             currentUserProvider,
-            new ModelMapperConfig().modelMapper());
+            new ModelMapperConfig().modelMapper(), mock(ApplicationEventPublisher.class));
 
     @Test
     void getAuctionsReturnsSnapshotsFromRepository() {
@@ -229,7 +230,7 @@ class AuctionServiceImplTest {
     @Test
     void executePauseCommandPausesActiveAuction() {
         Auction auction = auctionWithStatus(AuctionStatus.ACTIVE);
-        when(auctionRepository.findById(20L)).thenReturn(Optional.of(auction));
+        when(auctionRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(auction));
         when(auctionRepository.saveAndFlush(auction)).thenReturn(auction);
 
         var response = auctionService.executeCommand(
@@ -247,7 +248,7 @@ class AuctionServiceImplTest {
         LocalDateTime oldEndTime = LocalDateTime.now().plusHours(1);
         auction.setEndTime(oldEndTime);
         auction.setPausedAt(LocalDateTime.now().minusMinutes(30));
-        when(auctionRepository.findById(20L)).thenReturn(Optional.of(auction));
+        when(auctionRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(auction));
         when(auctionRepository.saveAndFlush(auction)).thenReturn(auction);
 
         var response = auctionService.executeCommand(
@@ -265,7 +266,7 @@ class AuctionServiceImplTest {
         User winner = new User();
         winner.setId(7L);
         auction.setWinningUser(winner);
-        when(auctionRepository.findById(20L)).thenReturn(Optional.of(auction));
+        when(auctionRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(auction));
         when(auctionRepository.saveAndFlush(auction)).thenReturn(auction);
 
         var response = auctionService.executeCommand(
@@ -280,7 +281,7 @@ class AuctionServiceImplTest {
     @Test
     void executeCommandRejectsInvalidTransition() {
         Auction auction = auctionWithStatus(AuctionStatus.SCHEDULED);
-        when(auctionRepository.findById(20L)).thenReturn(Optional.of(auction));
+        when(auctionRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(auction));
 
         assertThatThrownBy(() -> auctionService.executeCommand(
                 20L, new AuctionCmdRequest(AuctionCommand.PAUSE, null)))
@@ -292,7 +293,7 @@ class AuctionServiceImplTest {
     @Test
     void executeCancelCommandRequiresReason() {
         Auction auction = auctionWithStatus(AuctionStatus.ACTIVE);
-        when(auctionRepository.findById(20L)).thenReturn(Optional.of(auction));
+        when(auctionRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(auction));
 
         assertThatThrownBy(() -> auctionService.executeCommand(
                 20L, new AuctionCmdRequest(AuctionCommand.CANCEL, " ")))

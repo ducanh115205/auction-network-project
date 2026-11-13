@@ -1,26 +1,108 @@
 # Application Protocol Specification
 
-## Walking skeleton hiện tại
+## TCP codec hiện tại
 
-> Phần này mô tả chính xác mã skeleton hiện tại. Nhóm cần mở rộng các phần mẫu phía dưới khi chốt đề tài.
+`MessageDecoder` và `MessageEncoder` triển khai framing JSON theo thiết kế đấu giá.
+`MessageDecoder` được Spring inject vào `TcpAuctionServer`, truyền qua `ConnectionAcceptor`
+đến từng `ClientHandler`. Handler dùng `DataInputStream` và gọi `decode()` mỗi lượt lặp
+để nhận một JSON object hoàn chỉnh. EOF, JSON lỗi hoặc frame lỗi kết thúc handler và dọn socket.
+Mỗi handler tạo một `ClientSession` trước khi đọc request, rồi chạy luồng
+decode → `dispatch(session, request)` → encode response trên chính socket đó.
+Handler dùng một `DataOutputStream` xuyên suốt kết nối và đóng session trong `finally`.
+`ClientSessionManager` giữ registry dùng chung: handler đăng ký session trước frame đầu tiên
+và xóa entry trong `finally`, kể cả khi EOF, frame lỗi hay lỗi đọc/ghi.
+Registry dùng sessionId làm khóa để không gộp các kết nối của cùng user;
+entry tồn tại trong registry không thay thế kiểm tra AUTH/quyền.
+Các phần mẫu phía dưới chưa phải contract đấu giá hoàn chỉnh.
+
+### CommandDispatcher hiện tại
+
+`command/CommandDispatcher.dispatch(ClientSession, JsonNode)` nhận session gắn với socket,
+JSON đã decode và trả JSON response.
+Request phải có `type: "REQUEST"`, `requestId` và `command` là chuỗi không rỗng,
+`payload` là JSON object. Tên command phân biệt hoa/thường.
+Hiện dispatcher hỗ trợ `PING` và `AUTH`. `PING` được phép trước AUTH và trả `PONG`.
+`AUTH` chuyển tới `AuthCommandHandler` để kiểm tra JWT bằng `JwtProvider.getJwtDecoder()`.
+Các command khác trong enum yêu cầu session đã xác thực, JWT chưa hết hạn và có `ROLE_USER` hoặc `ROLE_ADMIN`.
+Chưa có room/bid handler: khi qua bước xác thực, các command này vẫn trả `UNKNOWN_COMMAND`
+với message `Command is not implemented yet`; không giả lập kết quả nghiệp vụ thành công.
+
+Tên lệnh TCP được định nghĩa tại `tcpserver/command/TcpCommand.java`:
+`AUTH`, `JOIN_AUCTION`, `LEAVE_AUCTION`, `PLACE_BID`, `GET_AUCTION_STATE`, `PING`, `PONG`.
+Quyết định ngày 2026-11-10: giữ `PAUSE`/`RESUME`/`CANCEL` qua REST endpoint hiện có
+`PATCH /admin/auctions/{id}/command`, thay cho phương án command TCP Admin bổ sung trong PDF.
+Vì vậy enum TCP bỏ `PAUSE_AUCTION`, `RESUME_AUCTION`, `CANCEL_AUCTION` để tránh thêm một đường điều khiển trùng REST.
+Sau khi transaction nghiệp vụ commit, cần tích hợp phát `AUCTION_PAUSED`, `AUCTION_RESUMED`,
+`AUCTION_CANCELLED` tới đúng room TCP; phần broadcast này chưa triển khai.
+Dispatcher chuyển tên command thành `TcpCommand` bằng `valueOf()`; tên ngoài enum trả `UNKNOWN_COMMAND`.
+Enum liệt kê tên lệnh dự kiến, không đồng nghĩa các handler đã được triển khai.
+`PONG` dành cho phản hồi heartbeat; hướng gửi và cách ghép heartbeat sẽ được chốt khi triển khai heartbeat.
+
+```json
+{"type":"REQUEST","requestId":"r1","command":"PING","payload":{}}
+```
+
+Response tương ứng:
+
+```json
+{"type":"RESPONSE","requestId":"r1","status":"OK","payload":{"message":"PONG"}}
+```
+
+Request sai schema trả `status: "ERROR"`, `error.code: "INVALID_MESSAGE"`.
+Command chưa hỗ trợ trả `error.code: "UNKNOWN_COMMAND"`.
+Response giữ nguyên `requestId` dạng chuỗi của request; nếu thiếu/sai kiểu/rỗng thì trả `requestId: null`.
+Lỗi dùng trường `error: {"code": "...", "message": "..."}` thay cho `payload`.
+Dispatcher không tự ghi socket; caller sẽ dùng `MessageEncoder` để gửi response.
+
+### AUTH và session TCP (tích hợp ngày 2026-11-11)
+
+AUTH request:
+
+```json
+{"type":"REQUEST","requestId":"auth-1","command":"AUTH","payload":{"token":"<JWT từ REST login>"}}
+```
+
+Server kiểm tra chữ ký HS256, issuer và thời gian JWT bằng decoder hiện có.
+Claim `userId` phải là số nguyên dương trong phạm vi Long, `roles` là danh sách không rỗng
+chỉ gồm `ROLE_USER`/`ROLE_ADMIN`, `exp` bắt buộc và phải nằm trong tương lai.
+Không lấy userId/roles từ các field tự khai trong request.
+Response thành công có dạng (giá trị minh họa):
+
+```json
+{"type":"RESPONSE","requestId":"auth-1","status":"OK","payload":{"userId":25,"roles":["ROLE_USER"],"expiresAt":"2026-11-11T16:00:00Z"}}
+```
+
+Request AUTH đúng schema nhưng thiếu token/token sai kiểu, chữ ký sai, sai issuer,
+token hết hạn hoặc claim không hợp lệ trả `UNAUTHORIZED`; không gửi chi tiết token/lỗi chữ ký cho client.
+Mỗi lần xử lý AUTH, danh tính cũ bị xóa trước khi kiểm tra token. AUTH thất bại không giữ quyền cũ;
+client có thể gửi AUTH lại trên cùng kết nối. Lỗi cấu trúc request được kiểm tra trước bước này và trả `INVALID_MESSAGE`.
+Session ID do server tạo, không phải bearer credential và không cần client gửi lại.
+Danh tính được lấy từ session của socket cho request tiếp theo. Các request bảo vệ sau khi JWT hết hạn
+trả `UNAUTHORIZED`, nhưng socket chưa tự đóng; client có thể AUTH lại bằng JWT mới hoặc reconnect.
+`UNAUTHORIZED`/`FORBIDDEN` trả JSON response và giữ kết nối; frame/JSON không đọc được thì đóng kết nối như phần codec bên dưới.
+
+Hiện AUTH tin các claim đã ký đến hạn JWT; chưa truy vấn lại trạng thái tài khoản/thu hồi token trong database.
+Kiểm tra nghiệp vụ, trạng thái tài khoản khi đặt giá và chính sách đổi danh tính khi đã JOIN room
+sẽ được bổ sung cùng service/room handler. Heartbeat chủ động và theo dõi `PONG` chưa triển khai.
 
 | Thuộc tính | Lựa chọn hiện tại | Lý do |
 |---|---|---|
 | Transport | TCP | Bảo đảm thứ tự và không mất byte |
 | Cổng | `SERVER_PORT`, mặc định `5000` | Không hard-code khi triển khai |
-| Framing | Một dòng kết thúc bằng `CRLF` (`\r\n`) | Đơn giản để kiểm tra bằng telnet/netcat |
+| Framing | 4 byte độ dài `N` big-endian + đúng `N` byte JSON | Tách message ngay cả khi TCP chia nhỏ hoặc gộp dữ liệu |
 | Encoding | UTF-8 | Hỗ trợ tiếng Việt |
-| Giới hạn | 4096 ký tự mỗi frame | Tránh giữ chuỗi đầu vào không giới hạn trong bộ nhớ |
+| Giới hạn | `1 <= N <= 65_536` byte payload; không tính 4 byte prefix | Giới hạn bộ nhớ và thống nhất kích thước gửi/nhận |
 
-Sau khi kết nối, server gửi `200 CONNECTED`. Các lệnh hiện có:
+- Payload phải là một JSON object; encoder nhận `JsonNode` cho response/event và ghi JSON UTF-8.
+- Decoder đọc đủ prefix và payload trước khi parse JSON. EOF giữa frame gây `EOFException`.
+- Độ dài không hợp lệ gây `IOException("FRAME_TOO_LARGE_OR_INVALID")`; JSON lỗi hoặc không phải object gây `IOException("INVALID_MESSAGE")`.
+  Đây là lỗi nội bộ codec, chưa phải response error trên mạng. Khi tích hợp, caller phải đóng kết nối nếu prefix không hợp lệ hoặc frame bị cắt để tránh đọc sai ranh giới.
+- Encoder kiểm tra message và kích thước trước khi ghi. Nếu lỗi I/O xảy ra giữa lúc ghi frame, caller phải đóng kết nối.
+- Mọi nơi gửi response/event trên cùng kết nối phải dùng chung một `DataOutputStream`.
+  Encoder khóa instance này trong lúc ghi cả prefix, payload và flush để tránh trộn frame.
+  Mỗi kết nối có stream riêng, nên khóa này không chặn thao tác ghi của các kết nối khác.
 
-| Lệnh client | Phản hồi | Ý nghĩa |
-|---|---|---|
-| `PING` | `200 PONG` | Kiểm tra kết nối |
-| `QUIT` | `200 BYE`, sau đó đóng socket | Ngắt kết nối đúng quy trình |
-| Dòng rỗng | `400 EMPTY_COMMAND` | Frame không chứa lệnh |
-| Lệnh khác | `400 UNKNOWN_COMMAND` | Lệnh chưa hỗ trợ |
-| Frame quá 4096 ký tự | `413 TOO_LARGE` | Bỏ frame đó nhưng giữ kết nối |
+Greeting text `200 CONNECTED` và các lệnh text `PING`/`QUIT` của skeleton cũ không còn là mô tả hành vi hiện tại.
 
 EOF, connection reset hoặc lỗi đọc chỉ kết thúc session của client tương ứng; listener và các client khác tiếp tục chạy.
 
