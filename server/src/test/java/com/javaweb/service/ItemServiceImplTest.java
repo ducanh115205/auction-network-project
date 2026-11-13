@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 class ItemServiceImplTest {
     private final ItemRepository itemRepository = mock(ItemRepository.class);
@@ -33,7 +34,7 @@ class ItemServiceImplTest {
     private final AuctionServiceImpl itemService = new AuctionServiceImpl(
             mock(AuctionRepository.class), mock(BidRepository.class), itemRepository,
             mock(NotificationRepository.class), userRepository, currentUserProvider,
-            new ModelMapperConfig().modelMapper());
+            new ModelMapperConfig().modelMapper(), mock(ApplicationEventPublisher.class));
 
     @Test
     void createItemUsesCurrentAdminAndCreatesImages() {

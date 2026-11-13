@@ -86,3 +86,32 @@ tc qdisc del dev eth0 root                           # restore
 | 5 | Feature: *(name)* | | | |
 
 *(Add notes on bugs found by these tests and how you fixed them.)*
+
+### TCP AUTH integration — 2026-11-11
+
+Test source: `server/src/test/java/com/javaweb/tcpserver/TcpAuthenticationTest.java`.
+Run from `server/` with `mvn -Dtest=TcpAuthenticationTest test`.
+The recorded run used offline mode (`-o`) and the workspace Maven cache via `-Dmaven.repo.local`.
+
+Actual result: **6 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS**.
+
+Covered scenarios:
+
+- A correctly signed JWT authenticates only its own session and stores user ID/roles/expiry.
+- Invalid-signature AUTH clears previous authentication.
+- Expired JWT and wrong issuer are rejected.
+- Fractional user IDs and unsupported role names are rejected.
+- PING works before AUTH; protected commands are denied before AUTH; unknown names return UNKNOWN_COMMAND.
+- Real loopback TCP connection through ConnectionAcceptor/ClientHandler: framed request/response,
+  denial before AUTH, successful AUTH, PING/PONG, and cleanup after socket close.
+
+These tests use generated JWT fixtures and do not start the database or full Spring Boot application.
+They do not prove room broadcasting, bid transactions, heartbeat, load capacity or Docker deployment.
+
+### ClientSessionManager integration — 2026-11-11
+
+Reran the same `TcpAuthenticationTest` command after wiring ClientSessionManager into the core.
+Actual result: **7 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS**.
+The TCP test now also checks that a session is registered before AUTH, is the same object after AUTH,
+and is removed after handler termination. An additional test verifies two sessions for the same user,
+duplicate registration rejection, an unmodifiable snapshot, and unregistering without closing the socket.

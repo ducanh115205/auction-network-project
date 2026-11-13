@@ -2,6 +2,7 @@ package com.javaweb.service;
 
 import com.javaweb.model.request.AuctionCmdRequest;
 import com.javaweb.model.request.AuctionRequest;
+import com.javaweb.model.request.BidRequest;
 import com.javaweb.model.request.ItemRequest;
 import com.javaweb.model.request.NotificationRequest;
 import com.javaweb.model.response.AuctionResponse;
@@ -21,6 +22,10 @@ public interface AuctionService {
     String startAution(Long id);
 
     String executeCommand(Long id, AuctionCmdRequest request);
+
+    String placeBid(Long auctionId, Long userId, BidRequest request);
+
+    String closeExpiredAuctions();
 
     Page<BidResponse> getMyBids(int page, int size);
 
