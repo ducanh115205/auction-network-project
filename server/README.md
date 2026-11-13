@@ -44,3 +44,19 @@ Sao chép `.env.example` thành `.env`, rồi sửa giá trị trong `.env`. Spr
 Không ghi mật khẩu thật vào `application.properties` hoặc `.env.example`. File `.env`
 đã được Git bỏ qua và là nơi đặt `DB_PASSWORD`. `DB_DDL_AUTO=update` cho phép Hibernate
 tạo hoặc cập nhật bảng mà không xóa dữ liệu hiện có; đổi thành `validate` khi chỉ muốn kiểm tra schema.
+
+
+## Upload ảnh Cloudinary
+
+Điền CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET vào server/.env
+khi chạy IntelliJ; Docker Compose dùng .env tại gốc repo hoặc biến môi trường được cấp khi deploy.
+Không cần unsigned preset. Không đưa API secret lên frontend/Git.
+
+Restart DemoApplication. Trong Postman: đăng nhập admin qua POST /login, dùng JWT ở
+Authorization / Bearer Token. Gửi POST /admin/uploads/images, Body / form-data,
+key file kiểu File, chọn JPG/PNG/WebP <= 5 MiB. Để Postman tự đặt Content-Type/boundary.
+Kết quả 201 gồm url và publicId. Dán url vào form tạo vật phẩm hiện tại để thử trọn luồng.
+Trang Tạo vật phẩm trên React đã nối API này: chọn ảnh từ máy, chờ tải xong rồi tạo vật phẩm.
+
+Test tự động dùng H2 và mock Cloudinary, không tạo ảnh thật. Test upload thật sẽ tạo
+asset trong tài khoản Cloudinary; ảnh chưa gắn với vật phẩm không được tự động dọn.
