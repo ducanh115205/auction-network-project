@@ -421,3 +421,22 @@ sequenceDiagram
 
 *(The most important section for grading. For each major choice — transport, framing, format, session model —
 explain why you chose it, what alternative you rejected, and what the trade-off is.)*
+
+
+### HTTP API upload ảnh vật phẩm
+
+`POST /admin/uploads/images` yêu cầu Bearer JWT có `ROLE_ADMIN`.
+Request là `multipart/form-data`, một file trong part tên `file` (không phải JSON).
+Giới hạn mỗi ảnh 5 MiB, toàn request 6 MiB. Nhận JPG/PNG/WebP; kiểm tra header
+file trước khi gửi, Cloudinary giải mã và giới hạn định dạng ảnh khi upload.
+Backend dùng signed upload với thông tin Cloudinary trong biến môi trường.
+
+Thành công: `201 Created`, JSON `{ "url": "https://res.cloudinary.com/...", "publicId": "auction-items/..." }`.
+`400`: thiếu/rỗng file, header không hợp lệ hoặc không đọc được file; `401`: chưa xác thực;
+`403`: không phải admin; `413`: quá giới hạn; `503`: thiếu cấu hình Cloudinary;
+`502`: Cloudinary từ chối/lỗi kết nối hoặc response không hợp lệ. Không trả lỗi gốc của provider.
+
+Upload chỉ tạo asset trên Cloudinary, chưa ghi database. Client đưa `url` vào mảng `images`
+của `POST /admin/items`. `publicId` được trả về nhưng chưa được lưu trong schema hiện tại.
+Không tự xóa asset: upload rồi bỏ form sẽ để lại ảnh cần dọn thủ công trên Cloudinary.
+Đây là API REST độc lập với Gateway/TCP đặt giá.
