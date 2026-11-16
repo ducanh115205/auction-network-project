@@ -180,3 +180,10 @@ Upload chỉ tạo asset trên Cloudinary, chưa ghi database. Client đưa `url
 của `POST /admin/items`. `publicId` được trả về nhưng chưa được lưu trong schema hiện tại.
 Không tự xóa asset: upload rồi bỏ form sẽ để lại ảnh cần dọn thủ công trên Cloudinary.
 Đây là API REST độc lập với Gateway/TCP đặt giá.
+
+
+## 9. WebSocket Gateway
+
+React kết nối WebSocket text tại `/ws/auction` và gửi JSON object theo envelope request TCP ở mục 2, không thêm prefix độ dài. Gateway đóng gói/giải mã frame TCP và chuyển `RESPONSE` hoặc `EVENT` nguyên dạng về đúng WebSocket tương ứng. Một WebSocket dùng một TCP session. Client gửi `AUTH` với `payload.token`, sau đó `JOIN_AUCTION` với `payload.auctionId` và `PLACE_BID` với `payload.auctionId`, `payload.amount` và UUID `requestId`.
+
+Gateway có thể trả lỗi `SERVER_UNAVAILABLE`, `CONNECTION_LOST`, `REQUEST_TIMEOUT`; mất kết nối hoặc timeout khi gửi bid có thể để kết quả chưa xác định. Client cần kiểm tra lịch sử trước khi quyết định gửi lại. Gateway/React chưa tự kết nối lại; tải lại trang để xác thực và tham gia phòng lại. Snapshot và event chưa có sequence/version để xác định thứ tự khi xảy ra đồng thời.

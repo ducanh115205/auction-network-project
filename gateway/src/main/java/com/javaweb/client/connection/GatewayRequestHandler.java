@@ -1,8 +1,10 @@
 package com.javaweb.client.connection;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.javaweb.client.error.GatewayErrorHandler;
+import com.javaweb.client.protocol.TcpMessageEncoder;
 import com.javaweb.client.routing.PendingRequestManager;
 import com.javaweb.client.session.GatewaySession;
 
@@ -20,7 +22,6 @@ final class GatewayRequestHandler {
     private final Consumer<JsonNode> sendWebSocket;
 
     private String authRequestId;
-    private String authToken;
 
     GatewayRequestHandler(
         GatewaySession session,
@@ -43,7 +44,19 @@ final class GatewayRequestHandler {
     void handle(String text) {
         JsonNode request;
         try {
-            request = objectMapper.readTree(text);
+            request = objectMapper.reader()
+                .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .readTree(text);
+
+            // Kiểm tra số byte sẽ gửi trước khi đăng ký request đang chờ.
+            if (objectMapper.writeValueAsBytes(request).length > TcpMessageEncoder.MAX_PAYLOAD_SIZE) {
+                sendWebSocket.accept(errorHandler.createError(
+                    readRequestId(request),
+                    "INVALID_MESSAGE",
+                    "Thông điệp vượt quá 65.536 byte"
+                ));
+                return;
+            }
         } catch (IOException e) {
             sendWebSocket.accept(errorHandler.createError(
                 null, "INVALID_MESSAGE", "JSON không hợp lệ"
@@ -74,18 +87,16 @@ final class GatewayRequestHandler {
             throw new IOException("Response không có requestId hợp lệ");
         }
 
-        // Dùng cùng khóa với manager để ghép phản hồi và quét timeout tuần tự.
         synchronized (session) {
             if (!isCurrent.getAsBoolean() || !pending.complete(requestId)) {
                 return;
             }
 
             if (requestId.equals(authRequestId)) {
-                String token = authToken;
                 authRequestId = null;
-                authToken = null;
+
                 if ("OK".equals(response.path("status").asText())) {
-                    session.setAuthenticated(token);
+                    session.markAuthenticated();
                 }
             }
         }
@@ -119,7 +130,6 @@ final class GatewayRequestHandler {
 
         if (auth) {
             authRequestId = requestId;
-            authToken = request.path("payload").path("token").textValue();
             session.clearAuthentication();
         }
 

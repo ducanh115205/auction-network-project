@@ -27,8 +27,8 @@ Vite chuyển `/api/*` tới backend và bỏ tiền tố `/api`. Ví dụ `/api
 
 ## Giới hạn backend được giữ nguyên
 
-- Nút đặt giá bị vô hiệu hóa: chưa có API đặt giá/WebSocket. Không gửi request tới endpoint tự đoán.
-- Làm mới dữ liệu bằng nút “Làm mới”. Đồng hồ đếm ngược là hiển thị; frontend không tự chuyển trạng thái phiên.
+- Trang chi tiết gửi đặt giá qua WebSocket Gateway; cần chạy server kèm module gateway và kiểm tra kết nối trước khi đặt giá.
+- Giá và trạng thái phiên nhận qua WebSocket; đồng hồ là hiển thị và frontend không tự kết thúc phiên.
 - NotificationResponse không có receiverId/readAt, nên không phân loại riêng/chung hoặc giả lập đánh dấu đã đọc.
 - Không có ví, thanh toán, chỉnh tài khoản hoặc thống kê doanh thu. Tải ảnh vật phẩm đã được hỗ trợ qua API Cloudinary dành cho admin.
 - AuctionResponse không có cancelReason, nên không hiển thị lý do hủy đã lưu.
@@ -82,9 +82,9 @@ Nhắc nhóm bổ sung `docs/ai-log.md`: 2026-11-10 — Codex hỗ trợ xây d�
   Expired schedules are blocked in the UI. Backend must still enforce state transitions atomically.
 - Scheduled cards wait for admin rather than suggesting automatic opening.
 - BidPanel shows draft amount controls, waiting/paused/expired/cancelled states and server-confirmed results.
-  No bid is sent, simulated or stored. Submit stays disabled until Gateway integration is implemented.
+  This section describes the earlier frontend before Gateway integration.
 - AuctionActivity explicitly shows unavailable history; /me/bids remains the user's real REST history.
-- No WebSocket/TCP Gateway implementation or new message contract is included.
+- Gateway integration was added later; see the section below.
 
 Manual checks: admin Start/cancel dialog; expired schedules; refresh after start; detail on narrow screen;
 draft +/- controls on ACTIVE; ENDED result (with/without winner); real history link; logout.
@@ -100,3 +100,9 @@ Chặn tạo vật phẩm khi còn ảnh đang tải hoặc lỗi. Khi tạo, ch
 cùng URL nhập tay vào images. Bỏ ảnh/hủy form không xóa asset trên Cloudinary.
 Test: chọn nhiều ảnh, thử file quá lớn/sai loại, lỗi backend và thử lại, bỏ ảnh đang tải,
 tạo vật phẩm rồi kiểm tra kho. Upload thật sẽ tạo asset trên tài khoản Cloudinary.
+
+## Kết nối đấu giá realtime
+
+Chạy `DemoApplication` với Maven module `gateway` trên classpath và frontend như hướng dẫn trên. Vite chuyển `/ws` tới `BACKEND_URL` (mặc định `http://127.0.0.1:8080`). Sau khi đăng nhập, mở chi tiết phiên: trình duyệt mở WebSocket, gửi `AUTH` với JWT, sau đó `JOIN_AUCTION` và dùng snapshot để hiển thị. `PLACE_BID` dùng UUID riêng cho từng request; phản hồi được ghép bằng `requestId`, còn `EVENT` cập nhật giá và trạng thái.
+
+Khi mất kết nối, tải lại trang để tham gia lại; không tự reconnect. Nếu request hết thời gian hoặc mất kết nối khi gửi, kết quả chưa xác định: kiểm tra lịch sử đặt giá trước khi gửi lại. TCP protocol hiện chưa có sequence/version, nên chưa đảm bảo thứ tự giữa snapshot và event đồng thời; cần kiểm thử thêm với server thật. `npm test` chỉ kiểm thử cục bộ, không thay thế kiểm thử toàn hệ thống.

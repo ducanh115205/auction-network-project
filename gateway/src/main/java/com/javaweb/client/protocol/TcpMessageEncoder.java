@@ -9,7 +9,7 @@ import java.io.IOException;
 
 @Component
 public class TcpMessageEncoder {
-    private static final int MAX_PAYLOAD_SIZE = 65_536;
+    public static final int MAX_PAYLOAD_SIZE = 65_536;
     private final ObjectMapper objectMapper;
     public TcpMessageEncoder(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
