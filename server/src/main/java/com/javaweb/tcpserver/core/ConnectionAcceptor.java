@@ -58,7 +58,6 @@ public class ConnectionAcceptor implements Runnable {
         if (client == null) {
             return;
         }
-
         clients.remove(client);
         try {
             client.close();
