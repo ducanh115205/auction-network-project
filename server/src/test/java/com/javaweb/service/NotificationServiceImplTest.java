@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 class NotificationServiceImplTest {
     private final NotificationRepository notificationRepository = mock(NotificationRepository.class);
@@ -32,7 +33,7 @@ class NotificationServiceImplTest {
     private final AuctionServiceImpl notificationService = new AuctionServiceImpl(
             mock(AuctionRepository.class), mock(BidRepository.class), mock(ItemRepository.class),
             notificationRepository, userRepository, currentUserProvider,
-            new ModelMapperConfig().modelMapper());
+            new ModelMapperConfig().modelMapper(), mock(ApplicationEventPublisher.class));
 
     @Test
     void getNotificationUsesCurrentUserAndReturnsPrivateAndGlobalNotifications() {

@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -36,7 +37,7 @@ class BidServiceImplTest {
     private final AuctionServiceImpl bidService = new AuctionServiceImpl(
             mock(AuctionRepository.class), bidRepository, mock(ItemRepository.class),
             mock(NotificationRepository.class), mock(UserRepository.class), currentUserProvider,
-            new ModelMapperConfig().modelMapper());
+            new ModelMapperConfig().modelMapper(), mock(ApplicationEventPublisher.class));
 
     @Test
     void getMyBidsReturnsCurrentUserBidsNewestFirst() {
