@@ -12,8 +12,8 @@ public class GatewayProperties {
     private final long requestTimeoutMillis;
 
     public GatewayProperties(
-        @Value("${GATEWAY_TCP_HOST:localhost}") String tcpHost,
-        @Value("${GATEWAY_TCP_PORT:5000}") int tcpPort,
+        @Value("${GATEWAY_TCP_HOST:127.0.0.1}") String tcpHost,
+        @Value("${GATEWAY_TCP_PORT:${SERVER_PORT:5000}}") int tcpPort,
         @Value("${GATEWAY_TCP_CONNECT_TIMEOUT_MS:3000}") int connectTimeoutMillis,
         @Value("${GATEWAY_REQUEST_TIMEOUT_MS:10000}") long requestTimeoutMillis
     ) {
