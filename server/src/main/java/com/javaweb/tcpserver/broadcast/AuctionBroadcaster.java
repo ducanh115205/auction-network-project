@@ -28,7 +28,6 @@ public class AuctionBroadcaster {
         if (members.isEmpty()) {
             return;
         }
-
         ObjectNode message = objectMapper.createObjectNode();
         message.put("type", "EVENT");
         message.put("eventType", event.getEventType().name());

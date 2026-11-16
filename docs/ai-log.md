@@ -9,7 +9,7 @@
 
 ---
 
-## Log theo module
+## Log theo ngày
 
 | # | Date | Member | Tool / model | Task — what you asked | What AI produced | What you kept, changed or rejected — and how you verified it | Files |
 |:-:|------|--------|--------------|-----------------------|------------------|---------------------------------------------------------------|-------|
@@ -19,26 +19,13 @@
 | 4 | 2026-11-02–2026-11-03 | Nguyễn Hữu Khánh Duy | Codex | **Notification:** xem thông báo của user và cho admin gửi thông báo riêng hoặc toàn hệ thống | Tạo request/response DTO, repository query, service và controller; `createNotification` trả chuỗi thành công; bảo vệ POST `/notifications` bằng `@PreAuthorize`; thêm unit test và cập nhật protocol | Đã kiểm thử các API liên quan qua Postman | `server/src/main/java/com/javaweb/entity/Notification.java`, `server/src/main/java/com/javaweb/model/request/NotificationRequest.java`, `server/src/main/java/com/javaweb/model/response/NotificationResponse.java`, `server/src/main/java/com/javaweb/repository/NotificationRepository.java`, `server/src/main/java/com/javaweb/service/NotificationService.java`, `server/src/main/java/com/javaweb/service/impl/NotificationServiceImpl.java`, `server/src/main/java/com/javaweb/controller/NotificationController.java`, `server/src/test/java/com/javaweb/service/NotificationServiceImplTest.java`, `docs/protocol-design.md` |
 | 5 | 2026-11-07 | Nguyễn Hữu Khánh Duy | Codex | **User method — login, register và API `/me` (trừ `/me/notifications` đã ghi ở mục 4):** xử lý đăng nhập/đăng ký và lấy dữ liệu bids, inventory của user hiện tại | Tạo/cập nhật request DTO cho login/register và response DTO cho bids/inventory; triển khai logic trong user/auction service và các repository cần thiết; kết nối API trong controller; lấy user hiện tại từ JWT và cấu hình xác thực/phân quyền | Giữ các API login, register, `/me/bids` và `/me/inventory`; đã kiểm thử các request tương ứng qua Postman | `server/src/main/java/com/javaweb/controller/publicController.java`, `server/src/main/java/com/javaweb/controller/AuctionController.java`, `server/src/main/java/com/javaweb/config/WebSecurityConfig.java`, `server/src/main/java/com/javaweb/security/JwtProvider.java`, `server/src/main/java/com/javaweb/security/SecurityContextCurrentUserProvider.java`, `server/src/main/java/com/javaweb/model/request/UserLoginRequest.java`, `server/src/main/java/com/javaweb/model/request/UserRequest.java`, `server/src/main/java/com/javaweb/model/response/BidResponse.java`, `server/src/main/java/com/javaweb/model/response/ItemResponse.java`, `server/src/main/java/com/javaweb/service/UserService.java`, `server/src/main/java/com/javaweb/service/impl/UserServiceImpl.java`, `server/src/main/java/com/javaweb/service/AuctionService.java`, `server/src/main/java/com/javaweb/service/impl/AuctionServiceImpl.java`, `server/src/main/java/com/javaweb/repository/UserRepository.java`, `server/src/main/java/com/javaweb/repository/BidRepository.java`, `server/src/main/java/com/javaweb/repository/ItemRepository.java`, `server/src/test/java/com/javaweb/service/UserServiceImplTest.java`, `server/src/test/java/com/javaweb/service/AuctionServiceImplTest.java`, `docs/protocol-design.md` |
 | 6 | 2026-11-07 | Nguyễn Hữu Khánh Duy | Codex | **Auction API:** xem danh sách/chi tiết phiên đấu giá; admin tạo phiên và gửi lệnh điều khiển phiên đấu giá | Tạo request/response DTO cho phiên đấu giá và lệnh điều khiển; triển khai xử lý trong `AuctionService`/`AuctionServiceImpl`, kết nối các endpoint trong `AuctionController`, kiểm tra dữ liệu đầu vào và giới hạn API tạo/điều khiển cho admin; cập nhật protocol và unit test service | Đã kiểm thử các API liên quan qua Postman | `server/src/main/java/com/javaweb/controller/AuctionController.java`, `server/src/main/java/com/javaweb/model/request/AuctionRequest.java`, `server/src/main/java/com/javaweb/model/request/AuctionCmdRequest.java`, `server/src/main/java/com/javaweb/model/response/AuctionResponse.java`, `server/src/main/java/com/javaweb/entity/Auction.java`, `server/src/main/java/com/javaweb/enums/AuctionCommand.java`, `server/src/main/java/com/javaweb/enums/AuctionStatus.java`, `server/src/main/java/com/javaweb/service/AuctionService.java`, `server/src/main/java/com/javaweb/service/impl/AuctionServiceImpl.java`, `server/src/main/java/com/javaweb/repository/AuctionRepository.java`, `server/src/test/java/com/javaweb/service/AuctionServiceImplTest.java`, `docs/protocol-design.md` |
+| 7 | 2026-11-09 | Nguyễn Hữu Khánh Duy | OpenAI Codex | Package core | Hỗ trợ code và giải thích khởi động server, nhận kết nối, xử lý nhiều client bằng virtual threads | Chưa đủ package để test | `server/src/main/java/com/javaweb/tcpserver/core/` |
+| 8 | 2026-11-10 | Nguyễn Hữu Khánh Duy | OpenAI Codex | Package protocol | Hỗ trợ code và giải thích encode/decode frame length-prefix + JSON UTF-8 | Chưa đủ package để test | `server/src/main/java/com/javaweb/tcpserver/protocol/` |
+| 9 | 2026-11-11 | Nguyễn Hữu Khánh Duy | OpenAI Codex | Package session | Hỗ trợ code và giải thích quản lý session, danh tính trên kết nối TCP | Chưa đủ package để test | `server/src/main/java/com/javaweb/tcpserver/session/` |
+| 10 | 2026-11-12 | Nguyễn Hữu Khánh Duy | OpenAI Codex | Package command | Hỗ trợ code và giải thích dispatch lệnh, AUTH, JOIN/LEAVE và PLACE_BID | Chưa đủ package để test | `server/src/main/java/com/javaweb/tcpserver/command/` |
+| 11 | 2026-11-13 | Nguyễn Hữu Khánh Duy | OpenAI Codex | Package room | Hỗ trợ code và giải thích quản lý thành viên phòng, dọn room khi disconnect | Chưa đủ package để test | `server/src/main/java/com/javaweb/tcpserver/room/` |
+| 12 | 2026-11-14 | Nguyễn Hữu Khánh Duy | OpenAI Codex | Package event | Hỗ trợ code và giải thích sự kiện, dữ liệu trạng thái phiên đấu giá | Chưa đủ package để test | `server/src/main/java/com/javaweb/tcpserver/event/` |
+| 13 | 2026-11-15 | Nguyễn Hữu Khánh Duy | OpenAI Codex | Package broadcast | Hỗ trợ code và giải thích gửi sự kiện tới đúng room sau commit | Đã test qua terminal | `server/src/main/java/com/javaweb/tcpserver/broadcast/` |
+| 14 | 2026-11-16 | Nguyễn Hữu Khánh Duy | OpenAI Codex | Viết tài liệu dự án | Soạn và chỉnh sửa README, proposal, kiến trúc TCP, đặc tả giao thức và AI log | *(Sinh viên tự bổ sung.)* | `README.md`, `docs/proposal.md`, `docs/architecture.md`, `docs/protocol-design.md`, `docs/ai-log.md` |
 
 ---
-
-## Notable Interactions
-
-Describe **2–5 interactions that shaped the project** (a design decision, a hard bug, a rejected suggestion).
-These are likely oral-defense topics.
-
-### N1. Item ownership và lưu ảnh
-
-- **Member / date / tool:** Nguyễn Hữu Khánh Duy / 2026-11-03 / Codex
-- **Prompt (key excerpt):** Tạo DTO, service và controller cho item; lưu ảnh; method tạo trả về chuỗi.
-- **What the AI suggested:** Không nhận `ownerId` từ request; lấy user từ JWT. Gắn hai chiều `Item`–`ItemImage` và lưu ảnh qua `CascadeType.ALL`.
-- **What we decided and why:** Đã kiểm thử các API liên quan qua Postman.
-- **What the AI got wrong or missed (if anything):** Ban đầu đặt `getItem()` trong `UserService`; sau khi sinh viên phản biện, method và test được chuyển sang `ItemService`.
-
-### N2. Quy ước URL và phân quyền notification
-
-- **Member / date / tool:** Nguyễn Hữu Khánh Duy / 2026-11-03 / Codex
-- **Prompt (key excerpt):** Chuẩn hóa tên API, không dùng prefix `/api`, và chỉ cho admin tạo thông báo.
-- **What the AI suggested:** Dùng `/auth/**`, `/me/**`, `/admin/**`; với POST `/notifications` thì bảo vệ trực tiếp bằng `@PreAuthorize("hasRole('ADMIN')")`.
-- **What we decided and why:** Đã kiểm thử các API liên quan qua Postman.
-- **What the AI got wrong or missed (if anything):** Gợi ý ban đầu giả định có prefix `/api`; sinh viên chọn bỏ prefix và yêu cầu đồng bộ lại URL/security.
