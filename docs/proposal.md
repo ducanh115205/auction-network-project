@@ -6,7 +6,7 @@
 
 ## 1. Team & Topic
 
-- **Team:** Nhóm 0014 — Nguyễn Hữu Khánh Duy (B23DCCN243, GitHub: @youngboiseetinh-2602).
+- **Team:** Nhóm 0014 — Nguyễn Hữu Khánh Duy (B23DCCN243, GitHub: @youngboiseetinh-2602) và Nguyễn Đức Anh (B23DCCN033, GitHub: @ducanh115205).
 - **Topic:** Hệ thống đấu giá trực tuyến.
 
 ## 2. Problem
@@ -52,6 +52,10 @@ What is the hardest networking problem in your project, and how do you plan to t
 
   **Hướng xử lý:** Bắt EOF/lỗi socket và dùng PING/PONG khi read timeout; đóng socket, xóa session và gỡ khỏi room trong finally.
 
+- **Kết nối trình duyệt với TCP server.**
+
+  **Hướng xử lý:** React trao đổi JSON với WebSocket Gateway. Với mỗi WebSocket, gateway tạo một TCP connection tương ứng, đóng và đọc frame theo giao thức, chuyển request đến server và đưa response/event về đúng kết nối trình duyệt.
+
 ## 6. Initial Design Sketch
 
 - **Transport:** TCP — truyền dữ liệu tin cậy, đúng thứ tự, phù hợp với yêu cầu đặt giá và cập nhật trạng thái phiên.
@@ -68,6 +72,7 @@ What is the hardest networking problem in your project, and how do you plan to t
 
 - **Concurrency model:** Virtual thread per connection; khóa session/room và ghi frame khi cần.
 - **Language(s):** Java 21 và JavaScript/React; giao diện web kết nối TCP qua WebSocket Gateway.
+- **Gateway:** Theo dõi request đang chờ theo `requestId`; xử lý dữ liệu sai định dạng, timeout và đóng kết nối. Khi mất kết nối trong lúc đặt giá, kết quả có thể chưa xác định và cần kiểm tra lịch sử trước khi gửi lại.
 
 ## 7. Alternatives Considered
 
@@ -87,6 +92,7 @@ What is the hardest networking problem in your project, and how do you plan to t
 | Member | Will own (modules / documents) |
 |--------|--------------------------------|
 | Nguyễn Hữu Khánh Duy | REST module và TCP Auction Server (`server/src/main/java/com/javaweb/`) |
+| Nguyễn Đức Anh | Giao diện React (`client/`) và WebSocket Gateway/TCP client (`gateway/`): kết nối, đóng/đọc frame, định tuyến message và theo dõi request đang chờ |
 
 ## 9. Risks
 
@@ -95,6 +101,7 @@ What is the hardest networking problem in your project, and how do you plan to t
 | Xung đột khi nhiều client cùng đặt giá | Dùng transaction và khóa hàng Auction |
 | Đọc sai message khi TCP chia nhỏ hoặc gộp dữ liệu | Dùng length-prefix, đọc đủ prefix và payload |
 | Client ngắt đột ngột để lại tài nguyên | Dọn socket, session và room trong finally |
+| Không xác định được kết quả khi mất kết nối lúc đặt giá | Thông báo kết quả chưa xác định và kiểm tra lịch sử trước khi gửi lại |
 
 ## 10. Instructor Feedback
 
