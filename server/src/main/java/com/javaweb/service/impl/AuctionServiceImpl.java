@@ -44,6 +44,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -209,6 +210,7 @@ public class AuctionServiceImpl implements AuctionService {
 
     @Override
     @Transactional
+    @Scheduled(fixedDelay = 1000)
     public String closeExpiredAuctions() {
         List<Long> ids = auctionRepository.findExpiredAuctionIds(AuctionStatus.ACTIVE, LocalDateTime.now());
         int closed = 0;

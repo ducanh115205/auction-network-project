@@ -15,8 +15,8 @@ down: ## Stop and remove containers
 logs: ## Follow logs of running containers
 	docker compose logs -f
 
-client: ## Run one interactive client (repeat in other terminals)
-	docker compose run --rm client
+client: ## Start the React/Nginx client (default http://localhost:5173)
+	docker compose up -d client
 
 smoke: ## Check that the server accepts TCP connections
 	@bash scripts/smoke-test.sh

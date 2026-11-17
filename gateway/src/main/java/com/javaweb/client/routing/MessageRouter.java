@@ -12,15 +12,18 @@ public class MessageRouter {
 
     private final MessageHandler responseHandler;
     private final MessageHandler eventHandler;
+    private final MessageHandler pingHandler;
 
     public MessageRouter(
         MessageHandler responseHandler,
-        MessageHandler eventHandler
+        MessageHandler eventHandler,
+        MessageHandler pingHandler
     ) {
         this.responseHandler =
             Objects.requireNonNull(responseHandler, "responseHandler");
         this.eventHandler =
             Objects.requireNonNull(eventHandler, "eventHandler");
+        this.pingHandler = Objects.requireNonNull(pingHandler, "pingHandler");
     }
 
     public void route(JsonNode message) throws IOException {
@@ -44,6 +47,13 @@ public class MessageRouter {
             // Event được chuyển đến phần xử lý sự kiện realtime.
             eventHandler.handle(message);
 
+        } else if ("REQUEST".equals(type) && "PING".equals(message.path("command").asText())) {
+            JsonNode requestId = message.path("requestId");
+            if (!requestId.isTextual() || requestId.textValue().isBlank()
+                    || !message.path("payload").isObject()) {
+                throw new IOException("PING không đúng schema");
+            }
+            pingHandler.handle(message);
         } else {
             throw new IOException("Loại thông điệp không hợp lệ: " + type);
         }

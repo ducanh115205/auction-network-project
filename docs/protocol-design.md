@@ -1,30 +1,26 @@
-﻿# TCP Auction Protocol
+# TCP Auction Protocol
 
-Giao thức tầng ứng dụng giữa TCP Client và Java TCP Auction Server. Hai bên giao tiếp bằng raw TCP socket và tự triển khai codec theo tài liệu này.
+Giao thức giữa Gateway/TCP Client và TCP Auction Server. Gateway nhận JSON qua WebSocket `/ws/auction`, đóng frame để gửi TCP và chuyển RESPONSE/EVENT về trình duyệt.
 
 ## 1. Transport and framing
 
 | Property | Value | Rationale |
-|---|---|---|
-| Transport | TCP | Truyền dữ liệu tin cậy, đúng thứ tự |
-| Default port | `5000`, cấu hình bằng `SERVER_PORT` | Không cố định địa chỉ triển khai |
-| Encoding | JSON UTF-8 | Dễ kiểm tra và hỗ trợ tiếng Việt |
-| Framing | 4-byte big-endian length + body | Xử lý dữ liệu TCP bị chia nhỏ hoặc gộp |
-| Maximum body | 65.536 byte | Giới hạn bộ nhớ cấp phát |
+|----------|-------|-----------|
+| Transport | TCP | Tin cậy, đúng thứ tự |
+| Default port | `SERVER_PORT`, mặc định 5000 | Cấu hình qua môi trường |
+| Encoding | JSON UTF-8 | Dễ kiểm tra, hỗ trợ tiếng Việt |
+| Framing | 4 byte độ dài big-endian + N byte JSON | Tách message trên luồng TCP |
+| Maximum body | 65.536 byte | Giới hạn cấp phát bộ nhớ |
 
 ```text
-+------------------------+------------------------------+
-| N: 4 bytes, big-endian  | N bytes JSON UTF-8           |
-+------------------------+------------------------------+
+[ N: 4 byte big-endian ][ N byte JSON UTF-8 ]
 ```
 
-Receiver đọc độ dài bằng `readInt()`, kiểm tra `1 <= N <= 65_536`, rồi `readFully()` đủ N byte trước khi parse. N là số byte, không phải số ký tự.
-
-Độ dài sai, JSON lỗi, body không phải object hoặc EOF giữa frame làm đóng kết nối; không bảo đảm có response lỗi. Request là object nhưng sai schema được dispatcher trả `INVALID_MESSAGE` và giữ kết nối. Encoder kiểm tra kích thước trước khi ghi; lỗi I/O khi ghi khiến caller đóng kết nối.
+Bên nhận đọc đủ prefix, kiểm tra `1 <= N <= 65_536`, đọc đủ N byte rồi parse. Frame sai độ dài, JSON lỗi hoặc không phải object làm đóng kết nối. Request là object nhưng sai schema được trả lỗi và giữ kết nối.
 
 ## 2. Envelope
 
-Các JSON bên dưới minh họa body; khi truyền phải có prefix độ dài.
+Các ví dụ là JSON body; TCP cần thêm prefix độ dài, WebSocket không cần prefix.
 
 Request:
 
@@ -32,13 +28,13 @@ Request:
 {"type":"REQUEST","requestId":"550e8400-e29b-41d4-a716-446655440000","command":"PLACE_BID","payload":{"auctionId":101,"amount":7000000}}
 ```
 
-Response thành công:
+Response:
 
 ```json
 {"type":"RESPONSE","requestId":"550e8400-e29b-41d4-a716-446655440000","status":"OK","payload":{"auctionId":101,"message":"Đặt giá thành công"}}
 ```
 
-Response lỗi:
+Lỗi:
 
 ```json
 {"type":"RESPONSE","requestId":"r1","status":"ERROR","error":{"code":"UNAUTHORIZED","message":"Authentication required or token expired"}}
@@ -47,143 +43,109 @@ Response lỗi:
 Event:
 
 ```json
-{"type":"EVENT","eventType":"BID_ACCEPTED","auctionId":101,"occurredAt":"2026-11-16T09:00:00Z","payload":{"currentPrice":7000000,"status":"ACTIVE","winningUserId":25,"endTime":"2026-11-16T17:00:00","cancelReason":null}}
+{"type":"EVENT","eventType":"BID_ACCEPTED","auctionId":101,"occurredAt":"2026-11-17T02:00:00Z","payload":{"currentPrice":7000000,"status":"ACTIVE","winningUserId":25,"endTime":"2026-11-17T17:00:00","cancelReason":null}}
 ```
 
-- Request bắt buộc có `type: "REQUEST"`, `requestId` là chuỗi không rỗng, `command` đúng tên và `payload` là object, kể cả `{}`.
-- Response giữ nguyên `requestId`; thiếu/sai kiểu/rỗng thì trả `requestId: null`. Thành công dùng `payload`, lỗi dùng `error`.
-- Riêng PLACE_BID yêu cầu `requestId` là UUID dạng đầy đủ; retry cùng yêu cầu phải giữ nguyên ID.
-- Event không có requestId hoặc eventId. Tên trường là `eventType`, tên sự kiện giá hiện tại là `BID_ACCEPTED`.
-- `occurredAt` và `expiresAt` là thời gian UTC ISO-8601; thời gian phiên là `LocalDateTime`, không có offset. Jackson mặc định của ứng dụng serialize dạng chuỗi; codec không tự áp đặt định dạng thời gian.
+- Request có `type`, `requestId`, `command`, `payload`; payload luôn là object.
+- `requestId` là chuỗi không rỗng; riêng PLACE_BID dùng UUID đầy đủ. Response giữ nguyên ID; ID thiếu/sai thì trả null.
+- `status` là `OK` hoặc `ERROR`. Thành công dùng `payload`, lỗi dùng `error`.
+- Event không có requestId. `occurredAt`/`expiresAt` dùng UTC; thời gian phiên là chuỗi LocalDateTime không có offset, giao diện hiện hiểu theo UTC+7.
 
 ## 3. Connection state
 
 ```mermaid
 stateDiagram-v2
     [*] --> CONNECTED
-    CONNECTED --> AUTHENTICATED : AUTH thành công
+    CONNECTED --> AUTHENTICATED : AUTH OK
     CONNECTED --> CONNECTED : PING / AUTH thất bại
     AUTHENTICATED --> AUTHENTICATED : JOIN / LEAVE / PLACE_BID / PING
-    AUTHENTICATED --> CONNECTED : JWT hết hạn / AUTH lại thất bại
-    CONNECTED --> CLOSED : EOF / lỗi socket / frame lỗi
-    AUTHENTICATED --> CLOSED : EOF / lỗi socket / frame lỗi
+    AUTHENTICATED --> CONNECTED : AUTH thất bại / JWT hết hạn
+    CONNECTED --> CLOSED : EOF / lỗi / timeout
+    AUTHENTICATED --> CLOSED : EOF / lỗi / timeout
     CLOSED --> [*]
 ```
 
-Không có HELLO bắt buộc. PING dùng được trước AUTH. JOIN/LEAVE/PLACE_BID yêu cầu danh tính còn hạn và có `ROLE_USER` hoặc `ROLE_ADMIN`; service đặt giá chỉ chấp nhận tài khoản active có role user.
-
-Mỗi socket có một session riêng; một tài khoản có thể có nhiều kết nối. AUTH lại xóa danh tính và room cũ trước khi kiểm tra token mới. AUTH thất bại hoặc JWT hết hạn không tự đóng socket; client có thể AUTH lại rồi JOIN lại.
-
-Hiện chưa có QUIT/LOGOUT, read timeout hoặc heartbeat chủ động. Client đóng socket để kết thúc; handler dọn session và toàn bộ room khi phát hiện EOF/lỗi. Mất mạng im lặng có thể chưa được phát hiện ngay.
+Mỗi socket có session riêng. AUTH lại xóa danh tính và room cũ. JWT hết hạn làm các lệnh bảo vệ bị từ chối nhưng không tự đóng socket. Kết nối lại cần AUTH và JOIN lại. Chưa có HELLO, QUIT hoặc tự reconnect.
 
 ## 4. Commands
 
-Tất cả lệnh đi từ Client → Server; kết quả trả bằng RESPONSE với cùng requestId.
+| Command | Direction | Payload | Kết quả / mục đích |
+|---------|-----------|---------|-------------------|
+| `AUTH` | Client → Server | `token` | RESPONSE gồm userId, roles, expiresAt |
+| `JOIN_AUCTION` | Client → Server | `auctionId` | RESPONSE gồm auctionId và snapshot |
+| `LEAVE_AUCTION` | Client → Server | `auctionId` | Gỡ membership; RESPONSE gồm auctionId |
+| `PLACE_BID` | Client → Server | `auctionId`, `amount` | RESPONSE gồm auctionId và message |
+| `PING` | Client → Server | `{}` | RESPONSE có `payload.message: "PONG"` |
 
-| Command | State | Payload | Payload khi thành công | Purpose |
-|---|---|---|---|---|
-| `AUTH` | Kết nối còn mở | `token` | `userId`, `roles`, `expiresAt` | Xác thực JWT cho session |
-| `PING` | Kết nối còn mở | `{}` | `message: "PONG"` | Kiểm tra kết nối |
-| `JOIN_AUCTION` | AUTHENTICATED | `auctionId` | `auctionId`, `snapshot` | Theo dõi phòng và lấy dữ liệu hiện tại |
-| `LEAVE_AUCTION` | AUTHENTICATED | `auctionId` | `auctionId` | Rời phòng |
-| `PLACE_BID` | AUTHENTICATED | `auctionId`, `amount` | `auctionId`, `message` | Đặt giá |
+- AUTH và PING dùng được trước đăng nhập; JOIN/LEAVE/PLACE_BID yêu cầu JWT còn hạn và role USER/ADMIN. Service đặt giá chỉ nhận tài khoản user đang active.
+- `auctionId`/`amount` là số nguyên dương trong phạm vi Long, tiền tính bằng VND. Bid mới cần phiên ACTIVE, trong giờ đặt giá và `amount >= currentPrice + step`.
+- UserId lấy từ session. JOIN để nhận event; không bắt buộc JOIN trước khi đặt giá. JOIN/LEAVE lặp không tạo membership trùng.
+- Snapshot gồm id, item, currentPrice, step, winningUserId, winningUsername, startTime, endTime, status. Item gồm id, name, quantity, description, images.
+- Retry cùng UUID, user, phiên và số tiền trả lại thành công cũ, không tạo bid/event mới. Dùng lại ID với nội dung khác trả CONFLICT.
 
-Validation và hành vi:
+**Heartbeat nội bộ:** Server gửi `REQUEST/PING`; Gateway trả `REQUEST/PONG` cùng ID, payload `{}`. Không chuyển lên React, không đăng ký pending request và không có RESPONSE xác nhận PONG.
 
-- `auctionId`, `amount`: số nguyên dương trong phạm vi Java Long; không nhận chuỗi hoặc số thập phân. Tiền tính bằng VND.
-- JOIN lặp lại không tạo thành viên trùng; thêm membership trước khi đọc snapshot. Nếu lỗi, chỉ gỡ membership vừa tạo. LEAVE lặp lại vẫn thành công và không truy vấn phiên trong database.
-- Snapshot gồm `id`, `item`, `currentPrice`, `step`, `winningUserId`, `winningUsername`, `startTime`, `endTime`, `status`. Item gồm `id`, `name`, `quantity`, `description`, `images`.
-- PLACE_BID lấy userId từ session; không yêu cầu JOIN trước khi đặt giá. Muốn nhận event của phòng, client phải JOIN.
-- Bid mới chỉ được nhận khi phiên ACTIVE, trong khoảng `startTime <= now < endTime` và `amount >= currentPrice + step`. Kiểm tra trong transaction có khóa hàng Auction.
-- Retry bid đã thành công với cùng requestId, user, phiên và số tiền trả lại thành công, không tạo bid/event mới. Dùng lại ID với nội dung khác trả CONFLICT.
+```json
+{"type":"REQUEST","requestId":"hb-1","command":"PING","payload":{}}
+```
 
-`PONG` có trong enum nhưng chưa có handler nhận riêng; không phải lệnh heartbeat cần gửi. `GET_AUCTION_STATE` và các lệnh quản trị qua TCP chưa được triển khai.
+```json
+{"type":"REQUEST","requestId":"hb-1","command":"PONG","payload":{}}
+```
+
+Server dùng read timeout `TCP_IDLE_TIMEOUT_MS=600000`. Timeout trước frame mới thì gửi PING, đổi read timeout sang `TCP_PONG_TIMEOUT_MS=10000`. PONG đúng ID/type/payload object khôi phục timeout; sai PONG hoặc hết hạn đọc làm đóng kết nối. Timeout giữa frame luôn đóng kết nối. Đây là timeout từng lần đọc: dữ liệu tiếp tục đến có thể kéo dài tổng thời gian chờ PONG.
 
 ## 5. Events
 
-| Event | Purpose |
-|---|---|
-| `BID_ACCEPTED` | Có lượt đặt giá mới thành công |
-| `AUCTION_STARTED` | Phiên bắt đầu |
-| `AUCTION_PAUSED` | Phiên tạm dừng |
-| `AUCTION_RESUMED` | Phiên tiếp tục, cập nhật hạn kết thúc |
-| `AUCTION_CANCELLED` | Phiên bị hủy |
-| `AUCTION_ENDED` | Phiên kết thúc |
+| Event | Ý nghĩa |
+|-------|---------|
+| `BID_ACCEPTED` | Bid mới được chấp nhận |
+| `AUCTION_STARTED` | Bắt đầu phiên |
+| `AUCTION_PAUSED` | Tạm dừng |
+| `AUCTION_RESUMED` | Tiếp tục và cập nhật giờ kết thúc |
+| `AUCTION_CANCELLED` | Hủy phiên |
+| `AUCTION_ENDED` | Kết thúc phiên |
 
-Mọi event gửi tới session còn xác thực, có role phù hợp và thuộc room của `auctionId`, gồm cả người đặt giá nếu đã JOIN. Payload chung gồm `currentPrice`, `status`, `winningUserId` (có thể null), `endTime`, `cancelReason` (có thể null).
+Event gửi sau commit tới các session còn xác thực và thuộc đúng room, gồm người đặt giá nếu đã JOIN. Payload chung: currentPrice, status, winningUserId, endTime, cancelReason; hai trường winningUserId/cancelReason có thể null.
 
-Chỉ broadcast sau commit; rollback không phát event. Response và event dùng chung output stream được khóa trong lúc ghi cả frame để tránh trộn byte. Client phải phân biệt theo `type`: event có thể tới trước response, kể cả trong lúc chờ JOIN snapshot. Chưa có sequence/version hoặc replay để bảo đảm đồng bộ thứ tự giữa snapshot và các event đồng thời.
+Event có thể đến trước response hoặc JOIN snapshot. Chưa có sequence/replay để xác định thứ tự tuyệt đối; response và event dùng chung khóa ghi frame.
 
 ## 6. Status codes
 
-`status` trong RESPONSE là chuỗi `OK` hoặc `ERROR`, không phải HTTP status. Khi ERROR, đọc `error.code`:
+| error.code | Ý nghĩa |
+|------------|---------|
+| `INVALID_MESSAGE` | Sai schema hoặc tham số |
+| `UNKNOWN_COMMAND` | Lệnh chưa hỗ trợ |
+| `UNAUTHORIZED` | Chưa xác thực, token sai hoặc hết hạn |
+| `FORBIDDEN` | Không có quyền |
+| `AUCTION_NOT_FOUND` | Không có phiên |
+| `CONFLICT` | Giá/trạng thái không hợp lệ hoặc requestId xung đột |
+| `SERVER_ERROR` | Lỗi xử lý nội bộ |
 
-| Code | Meaning |
-|---|---|
-| `INVALID_MESSAGE` | Sai schema, thiếu field hoặc tham số không hợp lệ |
-| `UNKNOWN_COMMAND` | Lệnh không hỗ trợ hoặc chưa có handler |
-| `UNAUTHORIZED` | Chưa AUTH, token sai/hết hạn hoặc claim không hợp lệ |
-| `FORBIDDEN` | Không có quyền hoặc tài khoản không được đặt giá |
-| `AUCTION_NOT_FOUND` | Không tìm thấy phiên đấu giá |
-| `CONFLICT` | Giá không đủ, phiên không cho đặt giá, requestId bị dùng khác nội dung hoặc xung đột lưu bid |
-| `SERVER_ERROR` | Lỗi xử lý nghiệp vụ ngoài dự kiến |
-
-Các lỗi trên do dispatcher trả và giữ kết nối. Lỗi framing/parse tại codec đóng kết nối, không gửi mã HTTP 400/413 hay đếm ba lần sai. Chưa có các mã riêng như BID_TOO_LOW hoặc AUCTION_PAUSED.
+Lỗi dispatcher trả RESPONSE và giữ kết nối. Lỗi framing/JSON hoặc timeout giữa frame đóng socket, không bảo đảm có response. Gateway có thêm SERVER_UNAVAILABLE, CONNECTION_LOST, REQUEST_TIMEOUT; nếu mất kết nối khi đặt giá, kiểm tra lịch sử trước khi gửi lại.
 
 ## 7. Main flow
 
 ```mermaid
 sequenceDiagram
-    participant C as TCP Client
+    participant C as Gateway / TCP Client
     participant S as TCP Server
-    participant D as Service / MySQL
-    C->>S: TCP connect
     C->>S: AUTH {token}
     alt Token hợp lệ
-        S-->>C: RESPONSE OK {userId, roles, expiresAt}
+        S-->>C: RESPONSE OK
         C->>S: JOIN_AUCTION {auctionId}
-        S->>D: Đọc snapshot
-        S-->>C: RESPONSE OK {auctionId, snapshot}
-        C->>S: PLACE_BID {auctionId, amount}, requestId UUID
-        S->>D: Khóa Auction, kiểm tra và lưu bid
-        D-->>S: Commit
-        S-->>C: EVENT BID_ACCEPTED (nếu còn trong room)
+        S-->>C: RESPONSE OK {snapshot}
+        C->>S: PLACE_BID {auctionId, amount}
+        S->>S: Kiểm tra, lưu và commit
+        S-->>C: EVENT BID_ACCEPTED tới room
         S-->>C: RESPONSE OK, cùng requestId
-    else Token sai hoặc hết hạn
+    else Token không hợp lệ
         S-->>C: RESPONSE ERROR UNAUTHORIZED
-        Note over C,S: Giữ kết nối để có thể AUTH lại
     end
 ```
 
-Sơ đồ thể hiện event của bid có thể tới trước response. Nếu bid bị từ chối, server trả response lỗi và không phát BID_ACCEPTED cho yêu cầu đó. Sau reconnect, client AUTH và JOIN lại để nhận snapshot; chưa có cơ chế phục hồi subscription tự động trong server.
-
 ## 8. Authentication decision
 
-TCP dùng JWT qua AUTH để dùng lại danh tính từ luồng đăng nhập. Server xác minh chữ ký HS256, issuer và thời gian token; `userId` phải là số nguyên dương, `roles` là danh sách không rỗng chỉ gồm `ROLE_USER`/`ROLE_ADMIN`, `exp` bắt buộc và còn hạn.
+Client lấy JWT từ REST login rồi gửi AUTH. Server xác minh chữ ký HS256, issuer, thời hạn, userId nguyên dương và roles chỉ gồm ROLE_USER/ROLE_ADMIN. Danh tính lưu theo socket; không tin userId/role tự khai trong payload.
 
-Danh tính lưu theo socket; không tin userId/role tự khai trong payload. Secret lấy từ `JWT_SIGNER_KEY`, tối thiểu 32 byte UTF-8. AUTH chưa tra trạng thái tài khoản/thu hồi token trong database; service đặt giá kiểm tra lại quyền và trạng thái user. Token không xuất hiện trong response/event. Mật khẩu do luồng tài khoản băm bằng BCrypt, không dùng SHA-256 như tài liệu chat tham khảo.
-
-### HTTP API upload ảnh vật phẩm
-
-`POST /admin/uploads/images` yêu cầu Bearer JWT có `ROLE_ADMIN`.
-Request là `multipart/form-data`, một file trong part tên `file` (không phải JSON).
-Giới hạn mỗi ảnh 5 MiB, toàn request 6 MiB. Nhận JPG/PNG/WebP; kiểm tra header
-file trước khi gửi, Cloudinary giải mã và giới hạn định dạng ảnh khi upload.
-Backend dùng signed upload với thông tin Cloudinary trong biến môi trường.
-
-Thành công: `201 Created`, JSON `{ "url": "https://res.cloudinary.com/...", "publicId": "auction-items/..." }`.
-`400`: thiếu/rỗng file, header không hợp lệ hoặc không đọc được file; `401`: chưa xác thực;
-`403`: không phải admin; `413`: quá giới hạn; `503`: thiếu cấu hình Cloudinary;
-`502`: Cloudinary từ chối/lỗi kết nối hoặc response không hợp lệ. Không trả lỗi gốc của provider.
-
-Upload chỉ tạo asset trên Cloudinary, chưa ghi database. Client đưa `url` vào mảng `images`
-của `POST /admin/items`. `publicId` được trả về nhưng chưa được lưu trong schema hiện tại.
-Không tự xóa asset: upload rồi bỏ form sẽ để lại ảnh cần dọn thủ công trên Cloudinary.
-Đây là API REST độc lập với Gateway/TCP đặt giá.
-
-
-## 9. WebSocket Gateway
-
-React kết nối WebSocket text tại `/ws/auction` và gửi JSON object theo envelope request TCP ở mục 2, không thêm prefix độ dài. Gateway đóng gói/giải mã frame TCP và chuyển `RESPONSE` hoặc `EVENT` nguyên dạng về đúng WebSocket tương ứng. Một WebSocket dùng một TCP session. Client gửi `AUTH` với `payload.token`, sau đó `JOIN_AUCTION` với `payload.auctionId` và `PLACE_BID` với `payload.auctionId`, `payload.amount` và UUID `requestId`.
-
-Gateway có thể trả lỗi `SERVER_UNAVAILABLE`, `CONNECTION_LOST`, `REQUEST_TIMEOUT`; mất kết nối hoặc timeout khi gửi bid có thể để kết quả chưa xác định. Client cần kiểm tra lịch sử trước khi quyết định gửi lại. Gateway/React chưa tự kết nối lại; tải lại trang để xác thực và tham gia phòng lại. Snapshot và event chưa có sequence/version để xác định thứ tự khi xảy ra đồng thời.
+Khóa JWT lấy từ môi trường; mật khẩu dùng BCrypt. AUTH chưa kiểm tra thu hồi token trong database; service đặt giá kiểm tra lại tài khoản. API upload ảnh là REST riêng, xem [server/README.md](../server/README.md).

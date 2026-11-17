@@ -23,6 +23,14 @@ public class ConnectionAcceptor implements Runnable {
     private final CommandDispatcher commandDispatcher;
     private final ClientSessionManager sessionManager;
     private final AuctionRoomManager roomManager;
+    private final int idleTimeoutMillis;
+    private final int pongTimeoutMillis;
+
+    public ConnectionAcceptor(ServerSocket serverSocket, ExecutorService executor, Set<Socket> clients,
+            MessageDecoder decoder, MessageEncoder encoder, CommandDispatcher dispatcher,
+            ClientSessionManager sessions, AuctionRoomManager rooms) {
+        this(serverSocket, executor, clients, decoder, encoder, dispatcher, sessions, rooms, 600_000, 10_000);
+    }
 
     @Override
     public void run() {
@@ -34,7 +42,8 @@ public class ConnectionAcceptor implements Runnable {
                 clients.add(client);
 
                 ClientHandler handler = new ClientHandler(client, clients, messageDecoder,
-                        messageEncoder, commandDispatcher, sessionManager, roomManager);
+                        messageEncoder, commandDispatcher, sessionManager, roomManager,
+                        idleTimeoutMillis, pongTimeoutMillis);
                 executor.execute(handler);
 
             } catch (RejectedExecutionException e) {

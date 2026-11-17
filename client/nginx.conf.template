@@ -17,6 +17,8 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
+        # Longer than the backend's default 600s idle period + 10s PONG timeout.
+        proxy_read_timeout 700s;
     }
 
     location / {

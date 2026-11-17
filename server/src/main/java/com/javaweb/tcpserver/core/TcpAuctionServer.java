@@ -23,6 +23,8 @@ import org.springframework.stereotype.Component;
 public class TcpAuctionServer  {
     private final String host;
     private final int port;
+    private final int idleTimeoutMillis;
+    private final int pongTimeoutMillis;
     private final MessageDecoder messageDecoder;
     private final MessageEncoder messageEncoder;
     private final CommandDispatcher commandDispatcher;
@@ -37,6 +39,8 @@ public class TcpAuctionServer  {
     public TcpAuctionServer(
         @Value("${tcp.server.host}") String host,
         @Value("${tcp.server.port}") int port,
+        @Value("${tcp.server.idle-timeout-ms:600000}") int idleTimeoutMillis,
+        @Value("${tcp.server.pong-timeout-ms:10000}") int pongTimeoutMillis,
         MessageDecoder messageDecoder,
         MessageEncoder messageEncoder,
         CommandDispatcher commandDispatcher,
@@ -45,6 +49,11 @@ public class TcpAuctionServer  {
     ) {
         this.host = host;
         this.port = port;
+        if (idleTimeoutMillis <= 0 || pongTimeoutMillis <= 0) {
+            throw new IllegalArgumentException("TCP timeouts must be positive");
+        }
+        this.idleTimeoutMillis = idleTimeoutMillis;
+        this.pongTimeoutMillis = pongTimeoutMillis;
         this.messageDecoder = messageDecoder;
         this.messageEncoder = messageEncoder;
         this.commandDispatcher = commandDispatcher;
@@ -71,7 +80,9 @@ public class TcpAuctionServer  {
                     messageEncoder,
                     commandDispatcher,
                     sessionManager,
-                    roomManager
+                    roomManager,
+                    idleTimeoutMillis,
+                    pongTimeoutMillis
                 );
             // 5. Chạy Acceptor trên thread riêng
             thread = Thread.ofPlatform()

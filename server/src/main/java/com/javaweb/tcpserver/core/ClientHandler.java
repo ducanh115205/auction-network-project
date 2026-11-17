@@ -13,7 +13,11 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.net.Socket;
 import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.util.Set;
+import java.util.UUID;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,6 +33,14 @@ public class ClientHandler implements Runnable {
     private final CommandDispatcher commandDispatcher;
     private final ClientSessionManager sessionManager;
     private final AuctionRoomManager roomManager;
+    private final int idleTimeoutMillis;
+    private final int pongTimeoutMillis;
+
+    public ClientHandler(Socket socket, Set<Socket> clients, MessageDecoder decoder,
+            MessageEncoder encoder, CommandDispatcher dispatcher,
+            ClientSessionManager sessions, AuctionRoomManager rooms) {
+        this(socket, clients, decoder, encoder, dispatcher, sessions, rooms, 600_000, 10_000);
+    }
 
     @Override
     public void run() {
@@ -36,12 +48,43 @@ public class ClientHandler implements Runnable {
         ClientSession session = new ClientSession(socket);
 
         try {
+            if (idleTimeoutMillis <= 0 || pongTimeoutMillis <= 0) {
+                throw new IllegalArgumentException("TCP timeouts must be positive");
+            }
+            socket.setSoTimeout(idleTimeoutMillis);
             sessionManager.register(session);
             DataInputStream input = new DataInputStream(socket.getInputStream());
             DataOutputStream output = session.getOutputStream();
 
+            String heartbeatId = null;
             while (!socket.isClosed()) {
-                JsonNode request = messageDecoder.decode(input);
+                JsonNode request;
+                try {
+                    request = messageDecoder.decode(input);
+                } catch (SocketTimeoutException e) {
+                    if (heartbeatId != null) {
+                        throw e;
+                    }
+                    heartbeatId = "hb-" + UUID.randomUUID();
+                    ObjectNode ping = JsonNodeFactory.instance.objectNode();
+                    ping.put("type", "REQUEST");
+                    ping.put("requestId", heartbeatId);
+                    ping.put("command", "PING");
+                    ping.putObject("payload");
+                    messageEncoder.encode(output, ping);
+                    socket.setSoTimeout(pongTimeoutMillis);
+                    continue;
+                }
+                if ("PONG".equals(request.path("command").asText())) {
+                    if (heartbeatId == null || !heartbeatId.equals(request.path("requestId").asText())
+                            || !"REQUEST".equals(request.path("type").asText())
+                            || !request.path("payload").isObject()) {
+                        throw new IOException("INVALID_PONG");
+                    }
+                    heartbeatId = null;
+                    socket.setSoTimeout(idleTimeoutMillis);
+                    continue; // PONG is a TCP control message, not a business request needing a response.
+                }
                 JsonNode response = commandDispatcher.dispatch(session, request);
                 messageEncoder.encode(output, response);
             }

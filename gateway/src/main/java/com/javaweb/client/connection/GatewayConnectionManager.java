@@ -2,6 +2,7 @@ package com.javaweb.client.connection;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.javaweb.client.config.GatewayProperties;
 import com.javaweb.client.error.GatewayErrorHandler;
 import com.javaweb.client.protocol.TcpMessageDecoder;
@@ -131,6 +132,19 @@ public class GatewayConnectionManager {
         }
     }
 
+    private void respondToPing(Connection connection, JsonNode ping) throws IOException {
+        if (!isCurrent(connection)) {
+            return;
+        }
+        // Heartbeat stays on TCP, outside browser requests and pending request tracking.
+        ObjectNode pong = objectMapper.createObjectNode();
+        pong.put("type", "REQUEST");
+        pong.put("requestId", ping.path("requestId").textValue());
+        pong.put("command", "PONG");
+        pong.putObject("payload");
+        connection.client.send(pong);
+    }
+
     private void sendToWebSocket(Connection connection, JsonNode message) {
         if (!isCurrent(connection)) {
             return;
@@ -255,7 +269,8 @@ public class GatewayConnectionManager {
                 request -> sendToTcp(this, request),
                 message -> sendToWebSocket(this, message)
             );
-            router = new MessageRouter(requestHandler::handleResponse, event -> sendToWebSocket(this, event));
+            router = new MessageRouter(requestHandler::handleResponse,
+                event -> sendToWebSocket(this, event), ping -> respondToPing(this, ping));
 
             client = new TcpAuctionClient(
                 properties.getTcpHost(), properties.getTcpPort(),
