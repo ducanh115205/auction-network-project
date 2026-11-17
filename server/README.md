@@ -1,62 +1,36 @@
 # Server Module
 
-Một ứng dụng Spring Boot chứa hai source tree ngang cấp dưới `src`:
+Java 21, Spring Boot và MySQL. Điểm khởi động: `com.javaweb.DemoApplication`.
 
-```text
-src/
-├── main/
-│   ├── java/com/javaweb/            # Spring REST và nghiệp vụ
-│   │   └── DemoApplication.java     # Điểm khởi động Spring Boot
-│   └── resources/static/            # Giao diện HTML/CSS/JS
-└── tcp_server/
-    └── ServerApplication.java       # TCP server thủ công
-```
+| Package | Nội dung |
+|---------|----------|
+| `controller`, `service`, `repository`, `entity` | REST, nghiệp vụ và database |
+| `config`, `security` | Cấu hình và xác thực |
+| `tcpserver` | TCP server, protocol, session, room và broadcast |
 
-`src/main` là source tree chuẩn của Maven. `src/tcp_server` được thêm vào quá trình
-biên dịch bằng `build-helper-maven-plugin`; nhờ vậy mã giao thức không bị trộn vào cây nghiệp vụ.
+## Chạy
 
-- Spring web: `WEB_PORT` (mặc định `8080`); hiện mới có lớp khởi động, chưa có controller nghiệp vụ.
-- TCP server: `SERVER_HOST` và `SERVER_PORT` (mặc định `0.0.0.0:5000`).
-- TCP hiện hỗ trợ `PING` và `QUIT`; mỗi frame kết thúc bằng `CRLF`.
-
-Chạy native từ thư mục `server`:
+Từ repo root, cấu hình MySQL và JWT trong `.env`, sau đó:
 
 ```bash
-mvn spring-boot:run
+docker compose up --build -d --wait
 ```
 
-Hoặc chạy toàn hệ thống từ thư mục gốc:
+Hoặc build native từ repo root:
 
 ```bash
-docker compose up --build
+mvn -pl server -am -DskipTests install
 ```
 
-## MySQL
+Sau đó chạy `DemoApplication` trong IDE đã import POM gốc. HTTP mặc định 8080, TCP 5000.
 
-Mặc định ứng dụng kết nối schema `ltm` tại `localhost:3306` khi chạy native. Cấu hình
-qua `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` và `DB_DDL_AUTO`. Docker Compose ánh xạ
-`DOCKER_DB_URL` thành `DB_URL`; host mặc định là `host.docker.internal` để kết nối MySQL trên máy host.
+Dockerfile cần context ở repo root để build cả dependency `gateway`. Compose mặc định dùng MySQL trên máy qua `DOCKER_DB_URL`; biến `DB_URL` dành cho chạy native. Mật khẩu và khóa JWT chỉ lưu trong `.env`.
 
-Sao chép `.env.example` thành `.env`, rồi sửa giá trị trong `.env`. Spring có thể đọc
-`.env` khi chạy native; Docker Compose cũng tự đọc file này. `.env.example` chỉ là mẫu
-được đưa lên Git và không tự đồng bộ với `.env`.
+## Chức năng chính
 
-Không ghi mật khẩu thật vào `application.properties` hoặc `.env.example`. File `.env`
-đã được Git bỏ qua và là nơi đặt `DB_PASSWORD`. `DB_DDL_AUTO=update` cho phép Hibernate
-tạo hoặc cập nhật bảng mà không xóa dữ liệu hiện có; đổi thành `validate` khi chỉ muốn kiểm tra schema.
+- Đăng ký/đăng nhập, quản lý vật phẩm và phiên đấu giá.
+- TCP AUTH, JOIN/LEAVE, PLACE_BID, PING/PONG; gửi event tới room.
+- Tự đóng phiên ACTIVE hết hạn; bỏ qua PAUSED/CANCELLED/SCHEDULED.
+- Upload ảnh qua Cloudinary là tùy chọn. Cấu hình ba biến `CLOUDINARY_*`; API `POST /admin/uploads/images` yêu cầu quyền Admin, part `file`, nhận JPG/PNG/WebP tối đa 5 MiB.
 
-
-## Upload ảnh Cloudinary
-
-Điền CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET vào server/.env
-khi chạy IntelliJ; Docker Compose dùng .env tại gốc repo hoặc biến môi trường được cấp khi deploy.
-Không cần unsigned preset. Không đưa API secret lên frontend/Git.
-
-Restart DemoApplication. Trong Postman: đăng nhập admin qua POST /login, dùng JWT ở
-Authorization / Bearer Token. Gửi POST /admin/uploads/images, Body / form-data,
-key file kiểu File, chọn JPG/PNG/WebP <= 5 MiB. Để Postman tự đặt Content-Type/boundary.
-Kết quả 201 gồm url và publicId. Dán url vào form tạo vật phẩm hiện tại để thử trọn luồng.
-Trang Tạo vật phẩm trên React đã nối API này: chọn ảnh từ máy, chờ tải xong rồi tạo vật phẩm.
-
-Test tự động dùng H2 và mock Cloudinary, không tạo ảnh thật. Test upload thật sẽ tạo
-asset trong tài khoản Cloudinary; ảnh chưa gắn với vật phẩm không được tự động dọn.
+Giao thức: [docs/protocol-design.md](../docs/protocol-design.md). Kiểm thử: [docs/testing-guide.md](../docs/testing-guide.md).
