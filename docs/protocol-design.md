@@ -149,3 +149,22 @@ sequenceDiagram
 Client lấy JWT từ REST login rồi gửi AUTH. Server xác minh chữ ký HS256, issuer, thời hạn, userId nguyên dương và roles chỉ gồm ROLE_USER/ROLE_ADMIN. Danh tính lưu theo socket; không tin userId/role tự khai trong payload.
 
 Khóa JWT lấy từ môi trường; mật khẩu dùng BCrypt. AUTH chưa kiểm tra thu hồi token trong database; service đặt giá kiểm tra lại tài khoản. API upload ảnh là REST riêng, xem [server/README.md](../server/README.md).
+
+## 9. WebSocket Gateway
+
+Gateway kết nối giao diện web với TCP Auction Server. Trình duyệt gửi và nhận message text chứa JSON qua WebSocket tại `/ws/auction`; gateway tự đóng và đọc frame length-prefix khi trao đổi với TCP server. Mỗi WebSocket được gắn với một TCP connection và session gateway riêng. Host, port và thời gian chờ TCP được cấu hình qua môi trường.
+
+### Luồng gửi request
+
+1. Trình duyệt mở WebSocket, gửi `AUTH` với JWT và chờ response thành công.
+2. Client gửi `JOIN_AUCTION` để tham gia phòng và nhận snapshot. Sau đó có thể gửi `PLACE_BID` theo quy tắc tại mục 4.
+3. Gateway parse JSON, kiểm tra kích thước và các trường cơ bản; với các lệnh được bảo vệ, gateway kiểm tra trạng thái xác thực của session. Server tiếp tục kiểm tra schema, JWT, quyền và nghiệp vụ.
+4. Với request hợp lệ, gateway đăng ký `requestId` và thời điểm bắt đầu chờ trong `PendingRequestManager`, rồi `TcpAuctionClient` dùng encoder ghi frame TCP. ID đang được sử dụng trong cùng connection bị từ chối với `CONFLICT`.
+
+### Response, event và đóng kết nối
+
+Gateway đọc frame từ TCP server và phân biệt theo `type`: `RESPONSE` được ghép với request đang chờ theo `requestId`; `EVENT` được chuyển về WebSocket tương ứng. Khi `AUTH` trả thành công, gateway cập nhật trạng thái xác thực của session. Trước một `AUTH` mới hợp lệ, gateway xóa trạng thái xác thực cũ và chờ kết quả mới.
+
+Khi WebSocket đóng, gateway dọn trạng thái và đóng TCP connection tương ứng. Nếu TCP lỗi hoặc request quá hạn, gateway dọn các request đang chờ và đóng kết nối; gateway có thể gửi lỗi `CONNECTION_LOST` hoặc `REQUEST_TIMEOUT` nếu WebSocket còn gửi được. `SERVER_UNAVAILABLE` được dùng khi không kết nối được TCP server. Timeout khi gửi đặt giá không chứng minh server chưa xử lý; cần kiểm tra lịch sử trước khi gửi lại. Client hiện không tự kết nối lại.
+
+Khi server gửi heartbeat `REQUEST/PING`, gateway xử lý nội bộ và trả `REQUEST/PONG` theo mục 4, không đưa message heartbeat lên trình duyệt hoặc vào danh sách request chờ. Event có thể tới trong lúc chờ snapshot; protocol hiện chưa có sequence/version hoặc replay để đảm bảo thứ tự tuyệt đối.
