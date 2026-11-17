@@ -1,50 +1,86 @@
-# Start the server:            docker compose up --build -d
-# Start an interactive client: docker compose run --rm client   (repeat in other terminals for more clients)
-
+# docker compose up --build starts backend and frontend, using MySQL on the host.
 services:
+  database:
+    profiles: ["database"]
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-ltm}
+      MYSQL_USER: ${DOCKER_DB_USERNAME:-auction}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${DOCKER_DB_ROOT_PASSWORD:-${DB_PASSWORD:?Set DB_PASSWORD in .env}}
+      TZ: Asia/Bangkok
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -e "SELECT 1" >/dev/null 2>&1']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - app-network
+
   server:
     build:
       context: .
       dockerfile: server/Dockerfile
+    # Spring also maps SERVER_PORT to HTTP server.port; CLI overrides it with WEB_PORT.
+    command: ["--server.port=${WEB_PORT:-8080}"]
     ports:
       - "${SERVER_PORT:-5000}:${SERVER_PORT:-5000}"
       - "${WEB_PORT:-8080}:${WEB_PORT:-8080}"
-    env_file:
-      - path: .env
-        required: false
     environment:
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: ${SERVER_PORT:-5000}
       WEB_HOST: 0.0.0.0
       WEB_PORT: ${WEB_PORT:-8080}
-      DB_URL: "${DOCKER_DB_URL:-jdbc:mysql://host.docker.internal:3306/ltm?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Bangkok}"
+      DB_URL: ${DOCKER_DB_URL:-jdbc:mysql://host.docker.internal:3306/${DB_NAME:-ltm}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Bangkok}
       DB_USERNAME: ${DB_USERNAME:-root}
-      DB_PASSWORD: ${DB_PASSWORD:-}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       DB_DDL_AUTO: ${DB_DDL_AUTO:-update}
-    restart: "no"
+      JWT_SIGNER_KEY: ${JWT_SIGNER_KEY:?Set JWT_SIGNER_KEY to at least 32 UTF-8 bytes in .env}
+      JWT_ISSUER: ${JWT_ISSUER:-java-web-api}
+      JWT_EXPIRATION_MINUTES: ${JWT_EXPIRATION_MINUTES:-60}
+      TCP_IDLE_TIMEOUT_MS: ${TCP_IDLE_TIMEOUT_MS:-600000}
+      TCP_PONG_TIMEOUT_MS: ${TCP_PONG_TIMEOUT_MS:-10000}
+      # Gateway is currently a library loaded in this same JVM; TCP is local to the container.
+      GATEWAY_TCP_HOST: 127.0.0.1
+      GATEWAY_TCP_PORT: ${SERVER_PORT:-5000}
+      GATEWAY_TCP_CONNECT_TIMEOUT_MS: ${GATEWAY_TCP_CONNECT_TIMEOUT_MS:-3000}
+      GATEWAY_REQUEST_TIMEOUT_MS: ${GATEWAY_REQUEST_TIMEOUT_MS:-10000}
+      GATEWAY_ALLOWED_ORIGINS: ${GATEWAY_ALLOWED_ORIGINS:-http://localhost:${CLIENT_WEB_PORT:-5173},http://127.0.0.1:${CLIENT_WEB_PORT:-5173}}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      TZ: Asia/Bangkok
+    healthcheck:
+      test: ["CMD-SHELL", 'bash -c ''exec 3<>/dev/tcp/127.0.0.1/$$SERVER_PORT && exec 4<>/dev/tcp/127.0.0.1/$$WEB_PORT''']
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
     networks:
       - app-network
-    # Optional: add a healthcheck that suits your image, e.g. for images with bash:
-    # healthcheck:
-    #   test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/$${SERVER_PORT}' || exit 1"]
-    #   interval: 10s
-    #   retries: 3
 
   client:
     build: ./client
-    profiles: ["client"]        # not started by `docker compose up`; use `docker compose run --rm client`
-    stdin_open: true            # interactive CLI
-    tty: true
-    env_file:
-      - path: .env
-        required: false
+    ports:
+      - "${CLIENT_WEB_PORT:-5173}:80"
     environment:
-      CLIENT_TARGET_HOST: ${CLIENT_TARGET_HOST:-server}
-      CLIENT_TARGET_PORT: ${CLIENT_TARGET_PORT:-5000}
+      BACKEND_URL: http://server:${WEB_PORT:-8080}
     depends_on:
-      - server
+      server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
     networks:
       - app-network
+
+volumes:
+  mysql-data:
 
 networks:
   app-network:

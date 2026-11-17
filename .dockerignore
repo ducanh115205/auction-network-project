@@ -1,12 +1,15 @@
-.git
-.idea
-.vscode
-.env
-.env.*
-!.env.example
+# Backend build context: send only Maven manifests and Java sources.
+**
+!pom.xml
+!server/
+!server/pom.xml
+!server/Dockerfile
+!server/src/
+!server/src/**
+!gateway/
+!gateway/pom.xml
+!gateway/src/
+!gateway/src/**
 **/.env
 **/.env.*
-**/node_modules
 **/target
-**/dist
-**/*.log

@@ -2,6 +2,7 @@ package com.javaweb.config;
 
 import com.javaweb.security.JwtAuthenticationConverter;
 import com.javaweb.security.JwtProvider;
+import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationProvider;
@@ -33,7 +34,8 @@ public class WebSecurityConfig {
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider)
                 .authorizeHttpRequests(authorize -> authorize
-                    .requestMatchers("/login", "/register", "/error").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/login", "/public/register").permitAll()
+                    .requestMatchers("/error").permitAll()
                     .requestMatchers("/ws/auction").permitAll()
                     .requestMatchers("/admin/**").hasRole("ADMIN")
                     .requestMatchers("/me/**").hasAnyRole("USER", "ADMIN")
